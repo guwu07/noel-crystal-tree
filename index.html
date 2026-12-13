@@ -714,7 +714,7 @@
 <!-- Precision Hand Gesture Preview Panel -->
 <div class="gesture-panel" id="gesture-panel">
   <div class="gesture-video-wrap">
-    <video id="gesture-video" playsinline muted></video>
+    <video id="gesture-video" autoplay playsinline webkit-playsinline muted></video>
     <canvas id="gesture-canvas" width="256" height="192"></canvas>
   </div>
   <div class="gesture-progress-track">
@@ -2955,6 +2955,148 @@ function initApp() {
     }
   }
 
+  const MP_HANDS_BASES = [
+    'https://registry.npmmirror.com/@mediapipe/hands/0.4.1675469240/files/',
+    'https://cdn.jsdmirror.com/npm/@mediapipe/hands@0.4.1675469240/',
+    'https://fastly.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
+    'https://gcore.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'
+  ];
+  let activeMpBase = null;
+  let opticalFallbackActive = false;
+  let opticalPrevGray = null;
+  let opticalLastWaveAt = 0;
+
+  async function loadMediaPipeHandsChina() {
+    if (window.Hands && activeMpBase) return activeMpBase;
+    for (const base of MP_HANDS_BASES) {
+      try {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = base + 'hands.js';
+          s.async = true;
+          const timer = setTimeout(() => { s.remove(); reject(new Error('timeout')); }, 7000);
+          s.onload = () => { clearTimeout(timer); resolve(); };
+          s.onerror = () => { clearTimeout(timer); s.remove(); reject(new Error('load error')); };
+          document.head.appendChild(s);
+        });
+        if (window.Hands) {
+          activeMpBase = base;
+          return base;
+        }
+      } catch (_) {}
+    }
+    throw new Error('ALL_MP_MIRRORS_FAILED');
+  }
+
+  // Zero-dependency Optical-Flow fallback so air-gestures still work even if WASM/AI model fails
+  function startOpticalFlowFallback(videoEl, gCanvas, gCtx, stateEl, emojiEl, progEl) {
+    opticalFallbackActive = true;
+    opticalPrevGray = null;
+    const ow = 64, oh = 48;
+    const off = document.createElement('canvas');
+    off.width = ow; off.height = oh;
+    const oCtx = off.getContext('2d', { willReadFrequently: true });
+    let prevCx = null;
+    let burstFrames = 0;
+
+    stateEl.textContent = '光流隔空挥手模式';
+    emojiEl.textContent = '👋';
+    showToast('已自动启用免模型光流挥手控树：左右挥手旋转 · 大幅挥动切换星海', 4200);
+
+    function stepOptical() {
+      if (!gestureEnabled || !opticalFallbackActive) return;
+      if (videoEl.readyState >= 2) {
+        oCtx.drawImage(videoEl, 0, 0, ow, oh);
+        const data = oCtx.getImageData(0, 0, ow, oh).data;
+        const gray = new Uint8Array(ow * oh);
+        for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+          gray[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+        }
+
+        gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+        if (opticalPrevGray) {
+          let sumX = 0, sumY = 0, weight = 0;
+          const accent = THEMES[currentThemeKey].accent;
+          gCtx.fillStyle = accent;
+          for (let y = 2; y < oh - 2; y += 2) {
+            for (let x = 2; x < ow - 2; x += 2) {
+              const idx = y * ow + x;
+              const diff = Math.abs(gray[idx] - opticalPrevGray[idx]);
+              if (diff > 24) {
+                sumX += x * diff;
+                sumY += y * diff;
+                weight += diff;
+                gCtx.globalAlpha = Math.min(0.65, diff / 120);
+                gCtx.fillRect((x / ow) * gCanvas.width, (y / oh) * gCanvas.height, 6, 6);
+              }
+            }
+          }
+          gCtx.globalAlpha = 1.0;
+
+          const energy = weight / (ow * oh * 6);
+          progEl.style.width = Math.min(100, Math.round(energy * 420)) + '%';
+
+          if (weight > 4200) {
+            gestureControlActive = true;
+            const cx = 1.0 - (sumX / weight) / ow;
+            const cy = (sumY / weight) / oh;
+            if (prevCx !== null) {
+              const dx = cx - prevCx;
+              if (Math.abs(dx) > 0.015) {
+                gestureTargetRotVel = Math.max(-0.11, Math.min(0.11, dx * 1.45));
+              } else {
+                gestureTargetRotVel *= 0.85;
+              }
+            }
+            prevCx = cx;
+            gestureTargetTilt = Math.max(-0.20, Math.min(0.35, (cy - 0.5) * 0.55));
+
+            // Large wave burst toggles star-sea / tree
+            if (energy > 0.24) {
+              burstFrames++;
+              const now = performance.now();
+              if (burstFrames >= 5 && now - opticalLastWaveAt > 1800) {
+                opticalLastWaveAt = now;
+                burstFrames = 0;
+                targetScatter = targetScatter > 0.5 ? 0 : 1;
+                updateScatterButton();
+                triggerWishWave();
+                stateEl.textContent = targetScatter > 0.5 ? '隔空挥手：星海展开' : '隔空挥手：凝聚成树';
+                emojiEl.textContent = targetScatter > 0.5 ? '✨' : '🎄';
+              }
+            } else {
+              burstFrames = Math.max(0, burstFrames - 1);
+            }
+          } else {
+            gestureControlActive = false;
+            prevCx = null;
+          }
+        }
+        opticalPrevGray = gray;
+      }
+      gestureLoopId = requestAnimationFrame(stepOptical);
+    }
+    gestureLoopId = requestAnimationFrame(stepOptical);
+  }
+
+  async function requestFrontCamera() {
+    const tries = [
+      { video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } }, audio: false },
+      { video: { facingMode: 'user' }, audio: false },
+      { video: true, audio: false }
+    ];
+    let lastErr = null;
+    for (const constraints of tries) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (e) {
+        lastErr = e;
+        if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError')) throw e;
+      }
+    }
+    throw lastErr || new Error('CAMERA_FAILED');
+  }
+
   async function startGestures() {
     const panel = document.getElementById('gesture-panel');
     const stateEl = document.getElementById('gesture-state-text');
@@ -2965,49 +3107,82 @@ function initApp() {
     const gCanvas = document.getElementById('gesture-canvas');
     const gCtx = gCanvas.getContext('2d');
 
+    const isWeChat = /MicroMessenger/i.test(navigator.userAgent);
+    if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      showToast('摄像头需要 HTTPS 链接，请使用线上 HTTPS 网址打开', 4200);
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast('当前浏览器不支持摄像头，请使用 HTTPS 或直接触控/点「星海」体验', 4000);
+      showToast(isWeChat ? '微信内置浏览器限制摄像头，请点右上角「···」用系统浏览器/Safari打开' : '当前浏览器不支持摄像头，请直接触控或点「星海」体验', 4800);
       return;
     }
 
     gestureEnabled = true;
+    opticalFallbackActive = false;
     gestureHistory.length = 0;
     confirmedGesture = 'NONE';
     smoothHandX = smoothHandY = smoothPalmScale = basePalmScale = null;
 
     panel.classList.add('open');
     document.getElementById('btn-gesture').classList.add('active');
-    stateEl.textContent = '请求摄像头权限...';
-    progEl.style.width = '0%';
+    stateEl.textContent = '请求前置摄像头...';
+    progEl.style.width = '12%';
 
     try {
-      gestureStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } },
-        audio: false
-      });
+      gestureStream = await requestFrontCamera();
       videoEl.srcObject = gestureStream;
+      await new Promise((resolve) => {
+        if (videoEl.readyState >= 1) return resolve();
+        videoEl.onloadedmetadata = () => resolve();
+        setTimeout(resolve, 1800);
+      });
       await videoEl.play();
-
-      stateEl.textContent = '加载高精度手势模型...';
-      if (!window.Hands) {
-        await loadScriptFallback([
-          'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js',
-          'https://unpkg.com/@mediapipe/hands@0.4.1675469240/hands.js'
-        ]);
+    } catch (camErr) {
+      stopGestures();
+      const denied = camErr && (camErr.name === 'NotAllowedError' || camErr.name === 'PermissionDeniedError');
+      if (isWeChat) {
+        showToast('微信内若无法调起摄像头，请点右上角「···」选择在浏览器/Safari打开', 5000);
+      } else if (denied) {
+        showToast('未获得摄像头权限，请在浏览器地址栏允许相机后重试', 4500);
+      } else {
+        showToast('摄像头启动失败（可能被其他应用占用），可直接触控体验', 4200);
       }
+      return;
+    }
+
+    // Camera is live! Now load MediaPipe Hands from China-fast mirror; fallback to Optical Flow on any timeout/failure
+    stateEl.textContent = '加载国内加速手势模型...';
+    progEl.style.width = '38%';
+
+    try {
+      const mpBase = await loadMediaPipeHandsChina();
+      progEl.style.width = '68%';
 
       mpHands = new window.Hands({
-        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+        locateFile: (file) => mpBase + file
       });
-      // Always use Full model (complexity=1) + high confidence for rock-solid accuracy!
       mpHands.setOptions({
         maxNumHands: 1,
         modelComplexity: 1,
-        minDetectionConfidence: 0.72,
-        minTrackingConfidence: 0.68
+        minDetectionConfidence: 0.68,
+        minTrackingConfidence: 0.62
       });
 
+      let firstResultReceived = false;
+      const modelTimeout = setTimeout(() => {
+        if (gestureEnabled && !firstResultReceived && !opticalFallbackActive) {
+          if (mpHands && mpHands.close) { try { mpHands.close(); } catch (_) {} }
+          mpHands = null;
+          startOpticalFlowFallback(videoEl, gCanvas, gCtx, stateEl, emojiEl, progEl);
+        }
+      }, 11000);
+
       mpHands.onResults((results) => {
+        if (!firstResultReceived) {
+          firstResultReceived = true;
+          clearTimeout(modelTimeout);
+          showToast('✋ 高精度 AI 手势已就绪：🖐散开 · ✊聚树 · 👌OK看照片 · ✌️换色', 3800);
+        }
         gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
 
         if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
@@ -3032,7 +3207,6 @@ function initApp() {
         gestureControlActive = true;
         updateFingerDotsUI(res.extended);
 
-        // Draw crisp glowing hand skeleton + extended fingertip highlights
         const accent = THEMES[currentThemeKey].accent;
         gCtx.strokeStyle = accent;
         gCtx.lineWidth = 2;
@@ -3053,7 +3227,6 @@ function initApp() {
           gCtx.fill();
         });
 
-        // Smooth palm center tracking with deadzone (eliminates micro-jitter when hand is still)
         const rawX = 1.0 - (lm[0].x * 0.4 + lm[9].x * 0.6);
         const rawY = (lm[0].y * 0.4 + lm[9].y * 0.6);
         if (smoothHandX === null) {
@@ -3068,7 +3241,6 @@ function initApp() {
           smoothPalmScale += (res.palmLen - smoothPalmScale) * 0.16;
 
           const dx = smoothHandX - prevX;
-          // Deadzone filter: tiny jitters < 0.0045 ignored; intentional wave rotates tree silkily
           if (Math.abs(dx) > 0.0045) {
             gestureTargetRotVel = Math.max(-0.12, Math.min(0.12, dx * 2.15));
           } else {
@@ -3076,7 +3248,6 @@ function initApp() {
           }
           gestureTargetTilt = Math.max(-0.22, Math.min(0.38, (smoothHandY - 0.5) * 0.62));
 
-          // Palm depth push/pull -> smooth camera zoom!
           const depthRatio = basePalmScale / Math.max(0.08, smoothPalmScale);
           const clampedRatio = Math.max(0.68, Math.min(1.42, depthRatio));
           if (Math.abs(clampedRatio - 1.0) > 0.11) {
@@ -3087,7 +3258,6 @@ function initApp() {
           }
         }
 
-        // Temporal Majority-Voting Buffer (7 frames) for rock-solid zero-flicker state switches
         gestureHistory.push(res.label);
         if (gestureHistory.length > VOTE_WINDOW) gestureHistory.shift();
 
@@ -3102,7 +3272,7 @@ function initApp() {
         progEl.style.width = (topLabel === 'MOVE' ? 25 : Math.round(confidence * 100)) + '%';
 
         const now = performance.now();
-        const LOCK_THRESHOLD = 5; // >=5 of last 7 frames must agree
+        const LOCK_THRESHOLD = 5;
 
         if (topCount >= LOCK_THRESHOLD) {
           confirmedGesture = topLabel;
@@ -3158,31 +3328,44 @@ function initApp() {
         }
       });
 
-      stateEl.textContent = '高精度手势已就绪';
-      emojiEl.textContent = '✨';
-      showToast('✋ 高精度手势已开启：🖐张手散开 · ✊握拳聚树 · 👌OK看照片 · ✌️比耶换色', 4000);
+      stateEl.textContent = '初始化 AI 骨骼引擎...';
+      emojiEl.textContent = '⏳';
 
       let processing = false;
+      let consecutiveErrors = 0;
       async function pumpFrame(ts) {
-        if (!gestureEnabled) return;
-        // Throttle to ~20fps so WebGL tree stays silky smooth 60fps
-        if (!processing && videoEl.readyState >= 2 && (ts - lastFrameSentAt > 48)) {
+        if (!gestureEnabled || opticalFallbackActive) return;
+        if (!processing && mpHands && videoEl.readyState >= 2 && (ts - lastFrameSentAt > 52)) {
           processing = true;
           lastFrameSentAt = ts;
-          try { await mpHands.send({ image: videoEl }); } catch (_) {}
+          try {
+            await mpHands.send({ image: videoEl });
+            consecutiveErrors = 0;
+          } catch (sendErr) {
+            consecutiveErrors++;
+            if (consecutiveErrors >= 3 && !firstResultReceived) {
+              clearTimeout(modelTimeout);
+              if (mpHands && mpHands.close) { try { mpHands.close(); } catch (_) {} }
+              mpHands = null;
+              startOpticalFlowFallback(videoEl, gCanvas, gCtx, stateEl, emojiEl, progEl);
+              return;
+            }
+          }
           processing = false;
         }
         gestureLoopId = requestAnimationFrame(pumpFrame);
       }
       gestureLoopId = requestAnimationFrame(pumpFrame);
-    } catch (err) {
-      stopGestures();
-      showToast('摄像头未授权或模型不可达，可直接用触控与「星海」按钮控树', 3800);
+    } catch (aiErr) {
+      // Seamless automatic fallback to zero-dependency optical flow air-gesture!
+      startOpticalFlowFallback(videoEl, gCanvas, gCtx, stateEl, emojiEl, progEl);
     }
   }
 
   function stopGestures() {
     gestureEnabled = false;
+    opticalFallbackActive = false;
+    opticalPrevGray = null;
     gestureControlActive = false;
     gestureHistory.length = 0;
     smoothHandX = smoothHandY = smoothPalmScale = basePalmScale = null;
