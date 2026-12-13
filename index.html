@@ -1,0 +1,3269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#020612">
+<title>NOEL.JS · Frozen Crystal Tree</title>
+<style>
+  :root {
+    --accent: #9be4ff;
+    --accent-soft: rgba(155, 228, 255, 0.22);
+    --glass-bg: rgba(8, 16, 34, 0.56);
+    --glass-border: rgba(175, 226, 255, 0.18);
+    --text-main: rgba(242, 249, 255, 0.94);
+    --text-dim: rgba(186, 214, 240, 0.68);
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 35%, #07152e 0%, #030917 55%, #01040b 100%);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+  }
+
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Subtle ambient aurora overlay */
+  .aurora-backdrop {
+    position: fixed;
+    inset: -20%;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.42;
+    background:
+      radial-gradient(45% 32% at 24% 18%, rgba(64, 178, 255, 0.18), transparent 72%),
+      radial-gradient(40% 28% at 78% 22%, rgba(120, 145, 255, 0.14), transparent 70%),
+      radial-gradient(50% 30% at 50% 88%, rgba(74, 168, 240, 0.12), transparent 75%);
+    filter: blur(26px);
+    animation: auroraFloat 18s ease-in-out infinite alternate;
+    transition: background 1.4s ease;
+  }
+
+  @keyframes auroraFloat {
+    0% { transform: translate3d(-2%, -1%, 0) scale(1); }
+    50% { transform: translate3d(2%, 1.5%, 0) scale(1.04); }
+    100% { transform: translate3d(-1%, 2%, 0) scale(0.98); }
+  }
+
+  /* Top Navigation Bar */
+  .top-bar {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: 14px;
+    right: 14px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+    transition: opacity 0.45s ease, transform 0.45s ease;
+  }
+
+  .brand {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+  }
+
+  .brand-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent), 0 0 20px var(--accent);
+    animation: pulseDot 2.6s ease-in-out infinite;
+  }
+
+  @keyframes pulseDot {
+    0%, 100% { opacity: 0.72; transform: scale(0.92); }
+    50% { opacity: 1; transform: scale(1.18); }
+  }
+
+  .brand-name {
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .brand-sub {
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+
+  .toolbar {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 7px;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
+    max-width: calc(100vw - 28px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .toolbar::-webkit-scrollbar { display: none; }
+
+  .pill-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pill-btn:hover {
+    background: rgba(255, 255, 255, 0.09);
+  }
+
+  .pill-btn:active {
+    transform: scale(0.95);
+  }
+
+  .pill-btn.active {
+    background: var(--accent-soft);
+    border-color: rgba(168, 232, 255, 0.45);
+    color: #fff;
+    box-shadow: 0 0 14px rgba(130, 218, 255, 0.25);
+  }
+
+  .pill-btn svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+
+  .photo-badge {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #031022;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  /* Bottom Greeting Calligraphy Overlay */
+  .greeting-layer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px));
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    padding: 0 16px;
+    transition: opacity 0.6s ease, transform 0.6s ease;
+  }
+
+  .greeting-svg-wrap {
+    width: min(360px, 84vw);
+    filter: drop-shadow(0 0 12px rgba(155, 228, 255, 0.68)) drop-shadow(0 0 28px rgba(100, 190, 255, 0.35));
+    transition: filter 1s ease;
+  }
+
+  .greeting-svg {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .handwriting-path {
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 3.1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+  }
+
+  .handwriting-fill-text {
+    font-family: "Brush Script MT", "Segoe Script", "Snell Roundhand", "Apple Chancery", "Comic Sans MS", cursive;
+    font-size: 56px;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    fill: url(#greetingGrad);
+    stroke: rgba(255, 255, 255, 0.92);
+    stroke-width: 1.25;
+    paint-order: stroke fill;
+  }
+
+  .greeting-reveal-mask {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  .greeting-reveal-mask.writing {
+    opacity: 1;
+    animation: writeReveal 3.1s cubic-bezier(0.32, 0.04, 0.22, 1) forwards;
+  }
+
+  @keyframes writeReveal {
+    0% { clip-path: inset(0 100% 0 0); }
+    100% { clip-path: inset(0 0% 0 0); }
+  }
+
+  .greeting-sub {
+    margin-top: 2px;
+    font-size: 12.5px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(226, 244, 255, 0.84);
+    text-shadow: 0 0 12px rgba(145, 220, 255, 0.55);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 1.1s ease, transform 1.1s ease;
+    text-align: center;
+  }
+
+  .greeting-sub.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .custom-dedication {
+    margin-top: 6px;
+    font-size: 13.5px;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 0 14px rgba(155, 228, 255, 0.65);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 1.1s ease 0.25s, transform 1.1s ease 0.25s;
+    text-align: center;
+    max-width: 86vw;
+  }
+
+  .custom-dedication.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Quick Theme & Mode Floating Dock (bottom-left on desktop, compact right edge on mobile) */
+  .side-dock {
+    position: fixed;
+    left: 16px;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: auto;
+    transition: opacity 0.45s ease, transform 0.45s ease;
+  }
+
+  .theme-dots {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .theme-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.35);
+    cursor: pointer;
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  }
+
+  .theme-dot:hover { transform: scale(1.16); }
+  .theme-dot.active {
+    transform: scale(1.22);
+    border-color: #fff;
+    box-shadow: 0 0 12px rgba(255, 255, 255, 0.72);
+  }
+
+  /* Pure view toggle button (always accessible even when UI hidden) */
+  .zen-toggle {
+    position: fixed;
+    right: 16px;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    z-index: 25;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    color: var(--text-dim);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+  }
+  .zen-toggle:hover { color: #fff; border-color: rgba(255,255,255,0.36); }
+  .zen-toggle svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+
+  body.zen-mode .top-bar,
+  body.zen-mode .side-dock,
+  body.zen-mode .hint-toast {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translateY(-10px);
+  }
+  body.zen-mode .zen-toggle {
+    opacity: 0.32;
+  }
+  body.zen-mode .zen-toggle:hover { opacity: 0.92; }
+
+  /* Subtle interactive hint */
+  .hint-toast {
+    position: fixed;
+    top: max(62px, calc(env(safe-area-inset-top) + 52px));
+    left: 50%;
+    transform: translateX(-50%) translateY(-6px);
+    z-index: 22;
+    padding: 7px 15px;
+    border-radius: 999px;
+    background: rgba(6, 15, 32, 0.76);
+    border: 1px solid rgba(170, 226, 255, 0.24);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font-size: 12px;
+    color: rgba(235, 247, 255, 0.92);
+    letter-spacing: 0.03em;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    white-space: nowrap;
+    max-width: 90vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hint-toast.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Hand Gesture Camera Preview Widget */
+  .gesture-panel {
+    position: fixed;
+    right: 16px;
+    bottom: max(68px, calc(env(safe-area-inset-bottom) + 58px));
+    z-index: 24;
+    width: 176px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: rgba(5, 12, 26, 0.82);
+    border: 1px solid rgba(160, 224, 255, 0.3);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+    display: none;
+    flex-direction: column;
+  }
+
+  .gesture-panel.open { display: flex; }
+
+  .gesture-video-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #030812;
+    overflow: hidden;
+  }
+
+  #gesture-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    opacity: 0.55;
+  }
+
+  #gesture-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(-1);
+  }
+
+  .gesture-status {
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: rgba(226, 244, 255, 0.9);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .gesture-badge {
+    font-weight: 600;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .gesture-legend {
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  /* Modal Dialogs (Custom Share / Photo Manager) */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(2, 6, 16, 0.66);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .modal-backdrop.open { display: flex; }
+
+  .modal-card {
+    width: min(410px, 94vw);
+    border-radius: 20px;
+    background: rgba(9, 18, 38, 0.92);
+    border: 1px solid rgba(175, 226, 255, 0.24);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62);
+    padding: 20px;
+    color: #fff;
+    animation: modalIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes modalIn {
+    from { opacity: 0; transform: scale(0.95) translateY(8px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+
+  .modal-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+
+  .modal-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+  }
+
+  .field-group {
+    margin-bottom: 12px;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-bottom: 5px;
+  }
+
+  .field-input {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 11px;
+    border: 1px solid rgba(175, 226, 255, 0.22);
+    background: rgba(3, 9, 22, 0.72);
+    color: #fff;
+    font-size: 13.5px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .field-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(155, 228, 255, 0.14);
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .btn-primary {
+    flex: 1;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #7cd8ff 0%, #5b9dff 100%);
+    color: #021024;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    transition: transform 0.18s ease, filter 0.18s ease;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-primary:active { transform: scale(0.97); }
+
+  .btn-secondary {
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(175, 226, 255, 0.24);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e6f4ff;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .photo-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 10px 0 12px;
+    max-height: 170px;
+    overflow-y: auto;
+  }
+
+  .photo-thumb {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: #071328;
+  }
+
+  .photo-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .photo-thumb button {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(0,0,0,0.68);
+    color: #fff;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  /* Loading Overlay */
+  .loader-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: #020612;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    transition: opacity 0.65s ease;
+  }
+
+  .loader-overlay.done {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .loader-flake {
+    width: 44px;
+    height: 44px;
+    color: #9be4ff;
+    animation: spinSlow 4s linear infinite;
+    filter: drop-shadow(0 0 14px rgba(155, 228, 255, 0.8));
+  }
+
+  @keyframes spinSlow {
+    to { transform: rotate(360deg); }
+  }
+
+  .loader-text {
+    font-size: 12px;
+    letter-spacing: 0.22em;
+    color: rgba(205, 235, 255, 0.78);
+  }
+
+  /* Photo Lightbox hint when a 3D photo is focused */
+  .photo-focus-tip {
+    position: fixed;
+    bottom: max(108px, calc(env(safe-area-inset-bottom) + 96px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 22;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(5, 13, 28, 0.75);
+    border: 1px solid rgba(175, 226, 255, 0.28);
+    font-size: 11.5px;
+    color: rgba(235, 247, 255, 0.9);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  .photo-focus-tip.show { opacity: 1; }
+
+  @media (max-width: 680px) {
+    .top-bar {
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      top: max(10px, env(safe-area-inset-top));
+      left: 8px;
+      right: 8px;
+    }
+    .brand {
+      padding: 4px 11px;
+      font-size: 10.5px;
+    }
+    .brand-sub { display: inline; font-size: 10px; }
+    .toolbar {
+      padding: 4px 6px;
+      gap: 2px;
+      max-width: calc(100vw - 16px);
+      justify-content: center;
+    }
+    .pill-btn {
+      padding: 5px 7px;
+      font-size: 11px;
+      gap: 3px;
+    }
+    .pill-btn svg {
+      width: 13px;
+      height: 13px;
+    }
+    .hint-toast {
+      top: max(92px, calc(env(safe-area-inset-top) + 84px));
+    }
+    .side-dock {
+      left: 12px;
+      bottom: max(16px, env(safe-area-inset-bottom));
+    }
+    .zen-toggle {
+      right: 12px;
+      bottom: max(16px, env(safe-area-inset-bottom));
+    }
+    .greeting-layer {
+      bottom: max(62px, calc(env(safe-area-inset-bottom) + 52px));
+    }
+    .gesture-panel {
+      width: 146px;
+      right: 12px;
+      bottom: max(62px, calc(env(safe-area-inset-bottom) + 52px));
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="aurora-backdrop" id="aurora-backdrop"></div>
+<div id="canvas-container"></div>
+
+<!-- Loader -->
+<div class="loader-overlay" id="loader">
+  <svg class="loader-flake" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+    <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/>
+    <path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5M4.5 9.5L7 12l-2.5 2.5M19.5 9.5L17 12l2.5 2.5"/>
+  </svg>
+  <div class="loader-text" id="loader-text">CRYSTALLIZING NOEL...</div>
+</div>
+
+<!-- Top Navigation -->
+<header class="top-bar">
+  <div class="brand" id="brand-pill">
+    <span class="brand-dot"></span>
+    <span class="brand-name">NOEL.JS</span>
+    <span class="brand-sub" id="brand-theme-label">Frozen Crystal Tree</span>
+  </div>
+
+  <nav class="toolbar" aria-label="功能控制栏">
+    <button class="pill-btn" id="btn-photos" title="添加专属合照挂到圣诞树上">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+      <span>照片</span>
+      <span class="photo-badge" id="photo-count">0</span>
+    </button>
+
+    <button class="pill-btn" id="btn-gesture" title="开启摄像头隔空手势控树">
+      <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+      <span>手势</span>
+    </button>
+
+    <button class="pill-btn" id="btn-scatter" title="一键展开星海 / 凝聚成树">
+      <svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/></svg>
+      <span id="scatter-label">星海</span>
+    </button>
+
+    <button class="pill-btn" id="btn-music" title="播放圣诞八音盒音乐">
+      <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      <span class="btn-label-hide-sm">音乐</span>
+    </button>
+
+    <button class="pill-btn" id="btn-share" title="定制好友专属祝福链接">
+      <svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+      <span>定制</span>
+    </button>
+
+    <button class="pill-btn" id="btn-replay" title="重播流星成树开场动画">
+      <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+      <span class="btn-label-hide-sm">重播</span>
+    </button>
+  </nav>
+</header>
+
+<div class="hint-toast" id="hint-toast"></div>
+<div class="photo-focus-tip" id="photo-focus-tip">点击屏幕空白处放回照片 · 左右滑动切换</div>
+
+<!-- Bottom Greeting Calligraphy -->
+<div class="greeting-layer" id="greeting-layer">
+  <div class="greeting-svg-wrap" id="greeting-svg-wrap">
+    <div class="greeting-reveal-mask" id="greeting-mask">
+      <svg class="greeting-svg" viewBox="0 0 520 96" aria-label="Merry Christmas">
+        <defs>
+          <linearGradient id="greetingGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#d8f4ff" id="grad-stop-1"/>
+            <stop offset="50%" stop-color="#ffffff" id="grad-stop-2"/>
+            <stop offset="100%" stop-color="#9fe0ff" id="grad-stop-3"/>
+          </linearGradient>
+        </defs>
+        <text x="260" y="68" text-anchor="middle" class="handwriting-fill-text" id="greeting-main-text">Merry Christmas</text>
+      </svg>
+    </div>
+  </div>
+  <div class="greeting-sub" id="greeting-sub">WISH YOU A MAGICAL WINTER NIGHT</div>
+  <div class="custom-dedication" id="custom-dedication"></div>
+</div>
+
+<!-- Theme Switcher Dock -->
+<div class="side-dock">
+  <div class="theme-dots" title="切换圣诞树视觉主题">
+    <button class="theme-dot active" data-theme="frozen" style="background: radial-gradient(circle at 30% 30%, #ffffff, #7cd8ff 55%, #2b67b8);" title="冰晶极光 Frozen Crystal"></button>
+    <button class="theme-dot" data-theme="champagne" style="background: radial-gradient(circle at 30% 30%, #fff8dc, #ffd27d 55%, #c77b24);" title="香槟鎏金 Champagne Gold"></button>
+    <button class="theme-dot" data-theme="rose" style="background: radial-gradient(circle at 30% 30%, #fff0f6, #ff9ec4 55%, #b34284);" title="玫瑰星云 Rose Quartz"></button>
+    <button class="theme-dot" data-theme="emerald" style="background: radial-gradient(circle at 30% 30%, #eafff2, #4ce098 55%, #117a54);" title="翡翠圣诞 Emerald Noel"></button>
+  </div>
+</div>
+
+<!-- Zen Mode Toggle -->
+<button class="zen-toggle" id="btn-zen" title="纯净模式（隐藏界面方便录屏）">
+  <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+</button>
+
+<!-- Gesture Preview Panel -->
+<div class="gesture-panel" id="gesture-panel">
+  <div class="gesture-video-wrap">
+    <video id="gesture-video" playsinline muted></video>
+    <canvas id="gesture-canvas" width="240" height="180"></canvas>
+  </div>
+  <div class="gesture-status">
+    <div class="gesture-badge">
+      <span id="gesture-state-text">正在启动识别...</span>
+      <span id="gesture-emoji">✨</span>
+    </div>
+    <div class="gesture-legend">🖐散开 · ✊聚树 · ✌️换色 · 🤏看照片</div>
+  </div>
+</div>
+
+<!-- Hidden File Input -->
+<input type="file" id="photo-file-input" accept="image/*" multiple style="display:none">
+
+<!-- Photos Modal -->
+<div class="modal-backdrop" id="modal-photos">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="modal-title">✨ 圣诞树专属合照相框</div>
+      <button class="modal-close" data-close="modal-photos">&times;</button>
+    </div>
+    <p style="font-size:12px; color:var(--text-dim); line-height:1.6; margin-bottom:10px;">
+      从相册选择照片后，会自动生成发光冰晶拍立得环绕圣诞树飘浮；点击树上任意照片可放大欣赏。照片仅保存在当前设备本地，不会上传服务器。
+    </p>
+    <div class="photo-grid" id="photo-grid"></div>
+    <div class="modal-actions">
+      <button class="btn-primary" id="btn-upload-photos">+ 选择手机/电脑照片</button>
+      <button class="btn-secondary" id="btn-demo-cards">示例贺卡</button>
+      <button class="btn-secondary" id="btn-clear-photos">清空</button>
+    </div>
+  </div>
+</div>
+
+<!-- Custom Share Modal -->
+<div class="modal-backdrop" id="modal-share">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="modal-title">🎄 定制发给好朋友的专属链接</div>
+      <button class="modal-close" data-close="modal-share">&times;</button>
+    </div>
+    <div class="field-group">
+      <label class="field-label">送给谁（例如：给最要好的林林）</label>
+      <input class="field-input" id="input-to" placeholder="留空则不显示署名" maxlength="28">
+    </div>
+    <div class="field-group">
+      <label class="field-label">定制浪漫祝福语</label>
+      <input class="field-input" id="input-msg" placeholder="例如：愿今夜的星光与初雪都偏向你" maxlength="44">
+    </div>
+    <div class="field-group">
+      <label class="field-label">默认配色主题</label>
+      <select class="field-input" id="input-theme">
+        <option value="frozen">冰晶极光 · Frozen Crystal（原版冰蓝）</option>
+        <option value="champagne">香槟鎏金 · Champagne Gold</option>
+        <option value="rose">玫瑰星云 · Rose Quartz</option>
+        <option value="emerald">翡翠圣诞 · Emerald Noel</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-primary" id="btn-copy-link">应用并复制专属链接</button>
+      <button class="btn-secondary" data-close="modal-share">取消</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========================
+// 0. Resilient CDN Loader
+// ========================
+function loadScriptFallback(urls) {
+  return new Promise((resolve, reject) => {
+    let idx = 0;
+    function attempt() {
+      if (idx >= urls.length) return reject(new Error('All script CDNs failed'));
+      const s = document.createElement('script');
+      s.src = urls[idx++];
+      s.async = true;
+      s.onload = () => resolve(s.src);
+      s.onerror = () => { s.remove(); attempt(); };
+      document.head.appendChild(s);
+    }
+    attempt();
+  });
+}
+
+const THREE_CDNS = [
+  'https://s4.zstatic.net/ajax/libs/three.js/r128/three.min.js',
+  'https://cdn.staticfile.net/three.js/r128/three.min.js',
+  'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+  'https://unpkg.com/three@0.128.0/build/three.min.js'
+];
+
+// ========================
+// 1. Themes & URL Config
+// ========================
+const THEMES = {
+  frozen: {
+    name: 'Frozen Crystal Tree',
+    accent: '#9be4ff',
+    accentSoft: 'rgba(155, 228, 255, 0.22)',
+    bg: 'radial-gradient(ellipse at 50% 35%, #071630 0%, #030917 55%, #01040b 100%)',
+    aurora: 'radial-gradient(45% 32% at 24% 18%, rgba(64, 178, 255, 0.20), transparent 72%), radial-gradient(40% 28% at 78% 22%, rgba(120, 145, 255, 0.16), transparent 70%), radial-gradient(50% 30% at 50% 88%, rgba(74, 168, 240, 0.13), transparent 75%)',
+    grad: ['#d8f4ff', '#ffffff', '#8ddbff'],
+    glow: 'drop-shadow(0 0 12px rgba(155, 228, 255, 0.72)) drop-shadow(0 0 28px rgba(100, 190, 255, 0.36))',
+    cInner: [0.18, 0.50, 0.96],
+    cMid: [0.56, 0.87, 1.00],
+    cOuter: [0.95, 0.99, 1.00],
+    cOrnA: [0.76, 0.94, 1.00],
+    cOrnB: [0.78, 0.84, 1.00],
+    cRibbon: [0.80, 0.96, 1.00],
+    cStar: [0.94, 0.98, 1.00],
+    cRipple: [0.46, 0.86, 1.00]
+  },
+  champagne: {
+    name: 'Champagne Gold Tree',
+    accent: '#ffd88a',
+    accentSoft: 'rgba(255, 216, 138, 0.22)',
+    bg: 'radial-gradient(ellipse at 50% 35%, #1d1407 0%, #0d0804 55%, #050302 100%)',
+    aurora: 'radial-gradient(45% 32% at 24% 18%, rgba(255, 195, 92, 0.17), transparent 72%), radial-gradient(40% 28% at 78% 22%, rgba(255, 138, 92, 0.12), transparent 70%), radial-gradient(50% 30% at 50% 88%, rgba(240, 178, 72, 0.13), transparent 75%)',
+    grad: ['#fff2cc', '#ffffff', '#ffc966'],
+    glow: 'drop-shadow(0 0 12px rgba(255, 210, 120, 0.72)) drop-shadow(0 0 28px rgba(255, 165, 60, 0.36))',
+    cInner: [0.78, 0.44, 0.10],
+    cMid: [1.00, 0.80, 0.42],
+    cOuter: [1.00, 0.97, 0.88],
+    cOrnA: [1.00, 0.90, 0.65],
+    cOrnB: [1.00, 0.62, 0.34],
+    cRibbon: [1.00, 0.91, 0.68],
+    cStar: [1.00, 0.95, 0.82],
+    cRipple: [1.00, 0.80, 0.44]
+  },
+  rose: {
+    name: 'Rose Nebula Tree',
+    accent: '#ffb2d4',
+    accentSoft: 'rgba(255, 178, 212, 0.22)',
+    bg: 'radial-gradient(ellipse at 50% 35%, #1f0a1b 0%, #0d0512 55%, #050208 100%)',
+    aurora: 'radial-gradient(45% 32% at 24% 18%, rgba(255, 118, 186, 0.17), transparent 72%), radial-gradient(40% 28% at 78% 22%, rgba(164, 116, 255, 0.15), transparent 70%), radial-gradient(50% 30% at 50% 88%, rgba(255, 152, 198, 0.12), transparent 75%)',
+    grad: ['#ffe3f1', '#ffffff', '#ff99c8'],
+    glow: 'drop-shadow(0 0 12px rgba(255, 165, 210, 0.72)) drop-shadow(0 0 28px rgba(220, 105, 190, 0.38))',
+    cInner: [0.68, 0.20, 0.56],
+    cMid: [1.00, 0.64, 0.82],
+    cOuter: [1.00, 0.94, 0.98],
+    cOrnA: [1.00, 0.86, 0.66],
+    cOrnB: [0.85, 0.72, 1.00],
+    cRibbon: [1.00, 0.82, 0.92],
+    cStar: [1.00, 0.93, 0.97],
+    cRipple: [1.00, 0.62, 0.84]
+  },
+  emerald: {
+    name: 'Emerald Noel Tree',
+    accent: '#6ff2b6',
+    accentSoft: 'rgba(111, 242, 182, 0.20)',
+    bg: 'radial-gradient(ellipse at 50% 35%, #041d17 0%, #020c0c 55%, #010506 100%)',
+    aurora: 'radial-gradient(45% 32% at 24% 18%, rgba(52, 224, 152, 0.17), transparent 72%), radial-gradient(40% 28% at 78% 22%, rgba(255, 200, 96, 0.11), transparent 70%), radial-gradient(50% 30% at 50% 88%, rgba(62, 196, 152, 0.12), transparent 75%)',
+    grad: ['#d8ffea', '#ffffff', '#ffd680'],
+    glow: 'drop-shadow(0 0 12px rgba(120, 242, 188, 0.68)) drop-shadow(0 0 28px rgba(52, 198, 138, 0.35))',
+    cInner: [0.06, 0.44, 0.30],
+    cMid: [0.22, 0.82, 0.56],
+    cOuter: [0.92, 1.00, 0.95],
+    cOrnA: [1.00, 0.84, 0.42],
+    cOrnB: [1.00, 0.32, 0.38],
+    cRibbon: [1.00, 0.90, 0.62],
+    cStar: [1.00, 0.94, 0.76],
+    cRipple: [0.38, 0.92, 0.68]
+  }
+};
+
+const THEME_KEYS = Object.keys(THEMES);
+const params = new URLSearchParams(location.search);
+let currentThemeKey = THEMES[params.get('theme')] ? params.get('theme') : 'frozen';
+let customTo = (params.get('to') || '').trim().slice(0, 28);
+let customMsg = (params.get('msg') || '').trim().slice(0, 44);
+
+// ========================
+// 2. UI Toast Helper
+// ========================
+let toastTimer = null;
+function showToast(text, duration = 2600) {
+  const el = document.getElementById('hint-toast');
+  el.textContent = text;
+  el.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('visible'), duration);
+}
+
+// ========================
+// 3. Web Audio Music Box
+// ========================
+class CrystalMusicBox {
+  constructor() {
+    this.ctx = null;
+    this.playing = false;
+    this.timer = null;
+    this.step = 0;
+    this.master = null;
+    this.delay = null;
+    // Gentle Christmas melody: "We Wish You a Merry Christmas" + "Silent Night" motif
+    this.notes = [
+      // [midi, beats]
+      [62, 0.75], [67, 0.75], [67, 0.38], [69, 0.38], [67, 0.38], [66, 0.38],
+      [64, 0.75], [64, 0.75], [64, 0.75],
+      [69, 0.75], [69, 0.38], [71, 0.38], [69, 0.38], [67, 0.38],
+      [66, 0.75], [62, 0.75], [62, 0.75],
+      [71, 0.75], [71, 0.38], [72, 0.38], [71, 0.38], [69, 0.38],
+      [67, 0.75], [64, 0.75], [62, 0.38], [62, 0.38],
+      [64, 0.75], [69, 0.75], [66, 0.75], [67, 1.5], [0, 0.5],
+      // Silent Night ethereal bridge
+      [67, 1.1], [69, 0.38], [67, 0.75], [64, 1.5],
+      [67, 1.1], [69, 0.38], [67, 0.75], [64, 1.5],
+      [74, 1.1], [74, 0.75], [71, 1.5],
+      [72, 1.1], [72, 0.75], [67, 1.6], [0, 0.7]
+    ];
+  }
+
+  ensureCtx() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.24;
+
+      // Lush crystalline echo
+      const delay = this.ctx.createDelay(1.0);
+      delay.delayTime.value = 0.34;
+      const fb = this.ctx.createGain();
+      fb.gain.value = 0.36;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 3400;
+
+      delay.connect(filter);
+      filter.connect(fb);
+      fb.connect(delay);
+
+      const wet = this.ctx.createGain();
+      wet.gain.value = 0.42;
+      delay.connect(wet);
+      wet.connect(this.master);
+      this.master.connect(this.ctx.destination);
+      this.delay = delay;
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  playTone(midi, vol = 0.45, dur = 1.9) {
+    if (!this.ctx || midi <= 0) return;
+    const now = this.ctx.currentTime;
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, now);
+
+    const g2 = this.ctx.createGain();
+    g2.gain.setValueAtTime(0.16, now);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    osc1.connect(g);
+    osc2.connect(g2);
+    g2.connect(g);
+
+    g.connect(this.master);
+    g.connect(this.delay);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + dur + 0.05);
+    osc2.stop(now + dur + 0.05);
+  }
+
+  playSparkleChime() {
+    if (!this.playing) return;
+    this.ensureCtx();
+    [79, 83, 86, 91].forEach((m, i) => {
+      setTimeout(() => this.playTone(m, 0.22, 1.6), i * 65);
+    });
+  }
+
+  scheduleNext() {
+    if (!this.playing) return;
+    const [midi, beats] = this.notes[this.step % this.notes.length];
+    this.step++;
+    if (midi > 0) {
+      this.playTone(midi + 12, 0.34, 2.2);
+      if (this.step % 3 === 1) this.playTone(midi - 12, 0.14, 2.6);
+    }
+    this.timer = setTimeout(() => this.scheduleNext(), beats * 520);
+  }
+
+  toggle() {
+    if (this.playing) {
+      this.playing = false;
+      clearTimeout(this.timer);
+      return false;
+    }
+    this.ensureCtx();
+    this.playing = true;
+    this.scheduleNext();
+    return true;
+  }
+}
+
+const musicBox = new CrystalMusicBox();
+
+// ========================
+// 4. Main Three.js Experience
+// ========================
+loadScriptFallback(THREE_CDNS).then(() => {
+  initApp();
+}).catch(() => {
+  document.getElementById('loader-text').textContent = '3D 引擎加载失败，请刷新重试';
+});
+
+function initApp() {
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
+  const container = document.getElementById('canvas-container');
+
+  // Renderer
+  const renderer = new THREE.WebGLRenderer({
+    antialias: !isMobile,
+    alpha: true,
+    powerPreference: 'high-performance'
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 2 : 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  container.appendChild(renderer.domElement);
+
+  // Scene & Camera
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 160);
+
+  function computeBaseCameraZ() {
+    const aspect = window.innerWidth / window.innerHeight;
+    if (aspect < 0.62) return 17.8;
+    if (aspect < 0.85) return 15.6;
+    if (aspect < 1.15) return 13.8;
+    return 12.6;
+  }
+
+  let baseCamZ = computeBaseCameraZ();
+  let targetCamZ = baseCamZ;
+  let currentCamZ = baseCamZ;
+  let targetCamY = 0.65;
+  let currentCamY = 0.65;
+
+  camera.position.set(0, currentCamY, currentCamZ);
+  camera.lookAt(0, 0.25, 0);
+
+  // Main rotating group for tree + ribbon + star + photos + base rings
+  const treeGroup = new THREE.Group();
+  scene.add(treeGroup);
+
+  // Dimensions
+  const TREE_BOTTOM = -3.45;
+  const TREE_TOP = 4.25;
+  const TREE_HEIGHT = TREE_TOP - TREE_BOTTOM;
+  const BASE_RADIUS = 2.68;
+  const ICE_Y = -3.62;
+
+  // ========================
+  // Procedural High-Craft Textures
+  // ========================
+  function createSnowflakeTexture(size = 256, detailed = true) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const cx = size / 2;
+    const cy = size / 2;
+    ctx.clearRect(0, 0, size, size);
+
+    // Subtle crystalline core glow (kept crisp so 6-branch filigree stays razor sharp)
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx);
+    grad.addColorStop(0, detailed ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.92)');
+    grad.addColorStop(0.14, detailed ? 'rgba(195, 238, 255, 0.36)' : 'rgba(210, 244, 255, 0.52)');
+    grad.addColorStop(0.42, 'rgba(110, 198, 255, 0.10)');
+    grad.addColorStop(1, 'rgba(60, 150, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = 'rgba(244, 252, 255, 0.96)';
+    ctx.shadowColor = 'rgba(135, 218, 255, 0.85)';
+    ctx.shadowBlur = size * 0.032;
+    ctx.lineCap = 'round';
+
+    const R = size * (detailed ? 0.43 : 0.36);
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.rotate((Math.PI / 3) * i);
+      ctx.lineWidth = size * (detailed ? 0.018 : 0.028);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -R);
+      ctx.stroke();
+
+      // Delicate fractal branches
+      const levels = detailed ? [0.32, 0.54, 0.76] : [0.46, 0.72];
+      levels.forEach((lv, li) => {
+        const y = -R * lv;
+        const len = R * (0.30 - li * 0.065);
+        ctx.lineWidth = size * (detailed ? 0.012 : 0.019);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(-len * 0.82, y - len * 0.62);
+        ctx.moveTo(0, y);
+        ctx.lineTo(len * 0.82, y - len * 0.62);
+        ctx.stroke();
+      });
+
+      if (detailed) {
+        // Diamond facet tip
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.beginPath();
+        ctx.arc(0, -R * 0.97, size * 0.015, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Inner crystal hexagon & secondary star ring
+    ctx.lineWidth = size * 0.011;
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const a = (Math.PI / 3) * i;
+      const hx = Math.cos(a) * R * 0.25;
+      const hy = Math.sin(a) * R * 0.25;
+      if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function createFlareTexture(size = 256) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const cx = size / 2;
+    const cy = size / 2;
+
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.15, 'rgba(220,245,255,0.85)');
+    g.addColorStop(0.42, 'rgba(130,210,255,0.22)');
+    g.addColorStop(1, 'rgba(60,150,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+
+    // Cross star beams
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (let k = 0; k < 2; k++) {
+      ctx.save();
+      ctx.rotate(k * Math.PI / 2);
+      const beam = ctx.createLinearGradient(-cx, 0, cx, 0);
+      beam.addColorStop(0, 'rgba(255,255,255,0)');
+      beam.addColorStop(0.42, 'rgba(220,245,255,0.35)');
+      beam.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+      beam.addColorStop(0.58, 'rgba(220,245,255,0.35)');
+      beam.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = beam;
+      ctx.fillRect(-cx, -2.5, size, 5);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    return new THREE.CanvasTexture(c);
+  }
+
+  function createGlowDiscTexture(size = 256) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const cx = size / 2;
+    const g = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+    g.addColorStop(0.25, 'rgba(155, 226, 255, 0.36)');
+    g.addColorStop(0.62, 'rgba(70, 155, 240, 0.08)');
+    g.addColorStop(1, 'rgba(20, 70, 150, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    return new THREE.CanvasTexture(c);
+  }
+
+  const heroSnowflakeTex = createSnowflakeTexture(384, true);
+  const miniSnowflakeTex = createSnowflakeTexture(128, false);
+  const flareTex = createFlareTexture(256);
+  const glowDiscTex = createGlowDiscTexture(256);
+
+  // ========================
+  // Color State (Smooth Theme Morphing)
+  // ========================
+  function themeToVecs(key) {
+    const t = THEMES[key];
+    return {
+      cInner: new THREE.Color(...t.cInner),
+      cMid: new THREE.Color(...t.cMid),
+      cOuter: new THREE.Color(...t.cOuter),
+      cOrnA: new THREE.Color(...t.cOrnA),
+      cOrnB: new THREE.Color(...t.cOrnB),
+      cRibbon: new THREE.Color(...t.cRibbon),
+      cStar: new THREE.Color(...t.cStar),
+      cRipple: new THREE.Color(...t.cRipple)
+    };
+  }
+
+  let curColors = themeToVecs(currentThemeKey);
+  let targetColors = themeToVecs(currentThemeKey);
+
+  // ========================
+  // A. Deep Starfield Background
+  // ========================
+  const starCount = isMobile ? 1400 : 2400;
+  const starGeo = new THREE.BufferGeometry();
+  const starPos = new Float32Array(starCount * 3);
+  const starSize = new Float32Array(starCount);
+  const starPhase = new Float32Array(starCount);
+  for (let i = 0; i < starCount; i++) {
+    const r = 24 + Math.random() * 58;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    starPos[i * 3 + 1] = r * Math.cos(phi) * 0.72 + 2.0;
+    starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta) - 8;
+    starSize[i] = 1.2 + Math.pow(Math.random(), 2.8) * 4.2;
+    starPhase[i] = Math.random() * Math.PI * 2;
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSize, 1));
+  starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhase, 1));
+
+  const starMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: renderer.getPixelRatio() },
+      uTint: { value: curColors.cMid.clone() }
+    },
+    vertexShader: `
+      attribute float aSize;
+      attribute float aPhase;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying float vTwinkle;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        vTwinkle = 0.48 + 0.52 * sin(uTime * 1.4 + aPhase);
+        gl_PointSize = aSize * uPixelRatio * (34.0 / max(10.0, -mv.z)) * (0.75 + 0.35 * vTwinkle);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTint;
+      varying float vTwinkle;
+      void main() {
+        vec2 uv = gl_PointCoord - 0.5;
+        float d = length(uv);
+        if (d > 0.5) discard;
+        float core = exp(-d * d * 28.0);
+        float halo = exp(-d * d * 7.5) * 0.45;
+        vec3 col = mix(uTint, vec3(1.0), core * 0.75);
+        gl_FragColor = vec4(col, (core + halo) * vTwinkle * 0.85);
+      }
+    `
+  });
+  const starField = new THREE.Points(starGeo, starMat);
+  scene.add(starField);
+
+  // ========================
+  // B. 3D Falling Snowflakes (Multi-Depth)
+  // ========================
+  const snowCount = isMobile ? 480 : 880;
+  const snowGeo = new THREE.BufferGeometry();
+  const snowPos = new Float32Array(snowCount * 3);
+  const snowVel = new Float32Array(snowCount * 3);
+  const snowSize = new Float32Array(snowCount);
+  const snowPhase = new Float32Array(snowCount);
+  for (let i = 0; i < snowCount; i++) {
+    snowPos[i * 3] = (Math.random() - 0.5) * 26;
+    snowPos[i * 3 + 1] = Math.random() * 18 - 6;
+    snowPos[i * 3 + 2] = (Math.random() - 0.5) * 22;
+    snowVel[i * 3] = (Math.random() - 0.5) * 0.28;
+    snowVel[i * 3 + 1] = -(0.45 + Math.random() * 0.85);
+    snowVel[i * 3 + 2] = (Math.random() - 0.5) * 0.22;
+    snowSize[i] = 2.4 + Math.pow(Math.random(), 2.2) * 8.5;
+    snowPhase[i] = Math.random() * Math.PI * 2;
+  }
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+  snowGeo.setAttribute('aSize', new THREE.BufferAttribute(snowSize, 1));
+  snowGeo.setAttribute('aPhase', new THREE.BufferAttribute(snowPhase, 1));
+
+  const snowMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: renderer.getPixelRatio() },
+      uTex: { value: miniSnowflakeTex },
+      uOpacity: { value: 0.35 }
+    },
+    vertexShader: `
+      attribute float aSize;
+      attribute float aPhase;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying float vRot;
+      varying float vAlpha;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        vRot = uTime * 0.55 + aPhase;
+        float distFade = smoothstep(26.0, 4.0, -mv.z);
+        vAlpha = (0.35 + 0.55 * distFade) * (0.7 + 0.3 * sin(uTime * 1.8 + aPhase));
+        gl_PointSize = aSize * uPixelRatio * (18.0 / max(3.5, -mv.z));
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uTex;
+      uniform float uOpacity;
+      varying float vRot;
+      varying float vAlpha;
+      void main() {
+        vec2 uv = gl_PointCoord - 0.5;
+        float c = cos(vRot), s = sin(vRot);
+        vec2 ruv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c) + 0.5;
+        vec4 tex = texture2D(uTex, ruv);
+        if (tex.a < 0.02) discard;
+        gl_FragColor = vec4(tex.rgb, tex.a * vAlpha * uOpacity);
+      }
+    `
+  });
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+  scene.add(snowPoints);
+
+  // ========================
+  // C. Hero 7-Tier Layered Crystal Christmas Tree Particles
+  // ========================
+  const TREE_PARTICLES = isMobile ? 21000 : 35000;
+  const treeGeo = new THREE.BufferGeometry();
+  const aTreePos = new Float32Array(TREE_PARTICLES * 3);
+  const aGalaxyPos = new Float32Array(TREE_PARTICLES * 3);
+  const aMeta = new Float32Array(TREE_PARTICLES * 4); // [normY, radialNorm, kind(0=core,1=foliage,2=frost,3=ornA,4=ornB), phase]
+  const aSize = new Float32Array(TREE_PARTICLES);
+  const aDelay = new Float32Array(TREE_PARTICLES); // Waterfall reveal delay
+
+  const TIERS = 7;
+
+  for (let i = 0; i < TREE_PARTICLES; i++) {
+    // Height distribution: naturally balanced density so top stays crystalline & never overexposed
+    const u = Math.random();
+    const normY = 1.0 - Math.pow(u, 0.58); // 0 = bottom, 1 = top (proportionally scaled to circumference!)
+    const yBase = TREE_BOTTOM + normY * TREE_HEIGHT;
+
+    // 7-tier layered spruce silhouette (sculpted scalloped evergreen boughs with airy gaps)
+    const coneR = Math.pow(1.0 - normY, 0.96) * BASE_RADIUS;
+    const tierPos = normY * TIERS;
+    const tierFrac = tierPos - Math.floor(tierPos); // 0 at tier bottom, 1 at tier top
+    const boughFlare = 0.58 + 0.48 * Math.pow(1.0 - tierFrac, 0.82);
+    const maxR = Math.max(0.04, coneR * boughFlare);
+
+    // Branch lobe modulation (sculpted evergreen fronds)
+    const branchCount = Math.max(5, Math.round(6 + (1 - normY) * 7));
+    const angle = Math.random() * Math.PI * 2;
+    const lobe = 0.80 + 0.20 * Math.cos(angle * branchCount + Math.floor(tierPos) * 1.15);
+    const outerR = maxR * lobe;
+
+    const rRoll = Math.random();
+    let kind = 1;
+    let r = outerR;
+    let droopY = 0;
+    let size = 1.0;
+
+    if (rRoll < 0.20) {
+      // Inner deep crystalline sapphire core
+      kind = 0;
+      r = outerR * Math.pow(Math.random(), 0.72) * 0.58;
+      size = 0.85 + Math.random() * 1.15;
+    } else if (rRoll < 0.78) {
+      // Main fine star-dust evergreen needles
+      kind = 1;
+      const shell = 0.36 + 0.64 * Math.pow(Math.random(), 0.45);
+      r = outerR * shell;
+      droopY = -Math.pow(shell, 2.0) * (0.30 * (1.0 - normY * 0.65));
+      size = 0.68 + Math.random() * 1.25;
+    } else if (rRoll < 0.93) {
+      // Frosted silver-ice outer bough tips
+      kind = 2;
+      const shell = 0.88 + Math.random() * 0.16;
+      r = outerR * shell;
+      droopY = -0.26 * (1.0 - normY * 0.6);
+      size = 0.92 + Math.random() * 1.35;
+    } else {
+      // Sparkling diamond star ornaments & fairy lights
+      kind = Math.random() < 0.58 ? 3 : 4;
+      const shell = 0.86 + Math.random() * 0.18;
+      r = outerR * shell;
+      droopY = -0.24 * (1.0 - normY * 0.6);
+      size = 2.2 + Math.random() * 3.1;
+    }
+
+    const tx = Math.cos(angle) * r;
+    const tz = Math.sin(angle) * r;
+    const ty = yBase + droopY + (Math.random() - 0.5) * 0.14;
+
+    aTreePos[i * 3] = tx;
+    aTreePos[i * 3 + 1] = ty;
+    aTreePos[i * 3 + 2] = tz;
+
+    // Galaxy / Star Sea target position (Spiral nebula surrounding viewer)
+    const arm = i % 4;
+    const gRad = 2.2 + Math.pow(Math.random(), 0.68) * 9.8;
+    const gAng = arm * (Math.PI * 0.5) + gRad * 0.55 + (Math.random() - 0.5) * 0.95;
+    const gSpreadY = (Math.random() - 0.5) * (5.2 * Math.exp(-gRad * 0.08) + 2.4);
+    aGalaxyPos[i * 3] = Math.cos(gAng) * gRad;
+    aGalaxyPos[i * 3 + 1] = gSpreadY + 0.4;
+    aGalaxyPos[i * 3 + 2] = Math.sin(gAng) * gRad;
+
+    const radialNorm = Math.min(1.0, r / Math.max(0.06, outerR));
+    aMeta[i * 4] = normY;
+    aMeta[i * 4 + 1] = radialNorm;
+    aMeta[i * 4 + 2] = kind;
+    aMeta[i * 4 + 3] = Math.random() * Math.PI * 2;
+
+    aSize[i] = size;
+    // Top cascades down first, with subtle sparkle jitter
+    aDelay[i] = (1.0 - normY) * 0.78 + Math.random() * 0.22;
+  }
+
+  treeGeo.setAttribute('position', new THREE.BufferAttribute(aTreePos, 3));
+  treeGeo.setAttribute('aGalaxy', new THREE.BufferAttribute(aGalaxyPos, 3));
+  treeGeo.setAttribute('aMeta', new THREE.BufferAttribute(aMeta, 4));
+  treeGeo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
+  treeGeo.setAttribute('aDelay', new THREE.BufferAttribute(aDelay, 1));
+
+  const treeUniforms = {
+    uTime: { value: 0 },
+    uPixelRatio: { value: renderer.getPixelRatio() },
+    uBuild: { value: 0 },        // 0..1 waterfall cascade build
+    uScatter: { value: 0 },      // 0 = tree, 1 = galaxy star sea
+    uPulse: { value: -10 },      // Wish shockwave progress
+    uInner: { value: curColors.cInner.clone() },
+    uMid: { value: curColors.cMid.clone() },
+    uOuter: { value: curColors.cOuter.clone() },
+    uOrnA: { value: curColors.cOrnA.clone() },
+    uOrnB: { value: curColors.cOrnB.clone() }
+  };
+
+  const treeMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: treeUniforms,
+    vertexShader: `
+      attribute vec3 aGalaxy;
+      attribute vec4 aMeta;
+      attribute float aSize;
+      attribute float aDelay;
+
+      uniform float uTime;
+      uniform float uPixelRatio;
+      uniform float uBuild;
+      uniform float uScatter;
+      uniform float uPulse;
+      uniform vec3 uInner;
+      uniform vec3 uMid;
+      uniform vec3 uOuter;
+      uniform vec3 uOrnA;
+      uniform vec3 uOrnB;
+
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vKind;
+
+      void main() {
+        float normY = aMeta.x;
+        float radNorm = aMeta.y;
+        float kind = aMeta.z;
+        float phase = aMeta.w;
+        vKind = kind;
+
+        // Waterfall cascade arrival from dome apex
+        float localP = clamp((uBuild * 1.38 - aDelay * 0.86) / 0.52, 0.0, 1.0);
+        float ease = 1.0 - pow(1.0 - localP, 3.0);
+
+        // Starting dome crown position for cascade
+        float domeAngle = phase * 3.0 + normY * 6.0;
+        float domeR = 0.25 + (1.0 - normY) * 1.45;
+        vec3 domeStart = vec3(
+          cos(domeAngle) * domeR * (1.0 - ease * 0.4),
+          4.25 + sin(phase) * 0.42 - (1.0 - ease) * 0.65,
+          sin(domeAngle) * domeR * (1.0 - ease * 0.4)
+        );
+
+        vec3 basePos = mix(domeStart, position, ease);
+
+        // Scatter to Galaxy with elegant vortex swirl
+        float sc = smoothstep(0.0, 1.0, uScatter);
+        float swirl = sin(sc * 3.14159265) * 1.9;
+        float cs = cos(swirl), sn = sin(swirl);
+        vec3 blended = mix(basePos, aGalaxy, sc);
+        vec3 pos = vec3(
+          blended.x * cs - blended.z * sn,
+          blended.y + sin(uTime * 1.1 + phase) * (0.03 + sc * 0.14),
+          blended.x * sn + blended.z * cs
+        );
+
+        // Wish shockwave ripple travelling up the tree
+        float waveDist = abs(normY - uPulse);
+        float waveBoost = smoothstep(0.18, 0.0, waveDist) * step(0.0, uPulse) * step(uPulse, 1.25);
+        pos.xz *= (1.0 + waveBoost * 0.14);
+
+        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mv;
+
+        // Color hierarchy by particle kind (preserve rich icy/gemstone hues without white blowout)
+        vec3 col = mix(uInner, uMid, radNorm * 0.72 + normY * 0.18);
+        if (kind < 0.5) {
+          col = mix(uInner * 0.82, uMid, 0.25 + normY * 0.32);
+        } else if (kind < 1.5) {
+          col = mix(uInner, uMid, 0.28 + radNorm * 0.62);
+          col = mix(col, uOuter, pow(radNorm, 2.4) * 0.32 + pow(normY, 2.2) * 0.22);
+        } else if (kind < 2.5) {
+          col = mix(uMid, uOuter, 0.52 + 0.32 * sin(phase));
+        } else if (kind < 3.5) {
+          col = uOrnA;
+        } else {
+          col = uOrnB;
+        }
+
+        // Twinkle & shimmer
+        float twinkleSpeed = (kind >= 2.5) ? 3.2 : 1.7;
+        float twinkle = 0.52 + 0.48 * sin(uTime * twinkleSpeed + phase * 2.0);
+        col = mix(col, vec3(1.0), waveBoost * 0.58 + (kind >= 2.5 ? twinkle * 0.28 : 0.0));
+        vColor = col;
+
+        // Height-adaptive density attenuation keeps upper spire translucent & jewel-like
+        float heightAtten = mix(1.0, 0.52, pow(normY, 1.35)) * (1.0 - sc * 0.0) + sc * 0.35;
+        float buildAlpha = smoothstep(0.0, 0.18, localP);
+        float baseOpacity = (kind >= 2.5) ? 0.82 : (kind < 0.5 ? 0.22 : (kind < 1.5 ? 0.36 : 0.52));
+        vAlpha = buildAlpha * baseOpacity * heightAtten * (0.64 + 0.36 * twinkle + waveBoost * 0.55);
+
+        float sz = aSize * (1.0 + waveBoost * 0.72 + sc * 0.38);
+        if (kind >= 2.5) sz *= (0.85 + 0.35 * twinkle);
+        gl_PointSize = sz * uPixelRatio * (16.5 / max(3.0, -mv.z));
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vKind;
+
+      void main() {
+        vec2 uv = gl_PointCoord - 0.5;
+        float d = length(uv);
+        if (d > 0.5) discard;
+
+        float core = exp(-d * d * 28.0);
+        float glow = exp(-d * d * 7.2) * 0.36;
+        float shape = core + glow;
+
+        // Crisp 4-point diamond star glint on ornaments
+        if (vKind >= 2.5) {
+          float crossX = exp(-abs(uv.y) * 28.0) * exp(-abs(uv.x) * 6.0);
+          float crossY = exp(-abs(uv.x) * 28.0) * exp(-abs(uv.y) * 6.0);
+          shape += (crossX + crossY) * 0.65;
+        }
+
+        vec3 finalCol = mix(vColor, vec3(1.0), core * (vKind >= 2.5 ? 0.58 : 0.24));
+        gl_FragColor = vec4(finalCol, clamp(shape * vAlpha, 0.0, 0.95));
+      }
+    `
+  });
+
+  const treePoints = new THREE.Points(treeGeo, treeMat);
+  treeGroup.add(treePoints);
+
+  // ========================
+  // D. Dual Luminous Spiral Light Ribbons (Signature Look!)
+  // ========================
+  const RIBBON_SEGS = 900;
+  const TURNS = 5.35;
+
+  function buildSpiralCurvePoints(segs, turns, radiusScale, phaseOffset) {
+    const pts = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const y = TREE_BOTTOM + 0.12 + t * (TREE_HEIGHT - 0.15);
+      const r = (Math.pow(1.0 - t, 0.90) * BASE_RADIUS * radiusScale) + 0.08;
+      const ang = t * Math.PI * 2 * turns + phaseOffset;
+      pts.push(new THREE.Vector3(Math.cos(ang) * r, y, Math.sin(ang) * r));
+    }
+    return pts;
+  }
+
+  const mainSpiralPts = buildSpiralCurvePoints(RIBBON_SEGS, TURNS, 1.06, 0.0);
+  const subSpiralPts = buildSpiralCurvePoints(RIBBON_SEGS, TURNS, 0.98, Math.PI);
+
+  function createRibbonTube(pts, radius, opacity, isCore) {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, isMobile ? 280 : 420, radius, 6, false);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uDraw: { value: 0 },
+        uFade: { value: 1 },
+        uColor: { value: isCore ? new THREE.Color(1, 1, 1) : curColors.cRibbon.clone() },
+        uBaseOpacity: { value: opacity }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uDraw;
+        uniform float uFade;
+        uniform vec3 uColor;
+        uniform float uBaseOpacity;
+        varying vec2 vUv;
+        void main() {
+          float p = vUv.x;
+          if (p > uDraw) discard;
+          float headBoost = smoothstep(0.06, 0.0, uDraw - p) * 0.95;
+          float flow = 0.68 + 0.32 * sin(p * 32.0 - uTime * 3.8);
+          float pulse = pow(0.5 + 0.5 * sin(p * 12.0 - uTime * 2.1), 4.0) * 0.45;
+          float tailFade = smoothstep(0.0, 0.035, p);
+          float edgeSoft = sin(vUv.y * 3.14159265);
+          float alpha = (uBaseOpacity * (flow + pulse) * tailFade + headBoost * 0.72) * (0.45 + 0.55 * edgeSoft) * uFade;
+          vec3 col = mix(uColor, vec3(1.0), clamp(headBoost * 0.75 + pulse * 0.6, 0.0, 1.0));
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+        }
+      `
+    });
+    return { line: new THREE.Mesh(geo, mat), mat };
+  }
+
+  const mainRibbonCore = createRibbonTube(mainSpiralPts, 0.020, 0.88, true);
+  const mainRibbonHalo = createRibbonTube(mainSpiralPts, 0.064, 0.24, false);
+  const subRibbon = createRibbonTube(subSpiralPts, 0.014, 0.28, false);
+  treeGroup.add(mainRibbonCore.line);
+  treeGroup.add(mainRibbonHalo.line);
+  treeGroup.add(subRibbon.line);
+
+  // Ribbon Accompanying Stardust (gives luminous tube thickness & glow)
+  const RIBBON_DUST = isMobile ? 1600 : 2800;
+  const rDustGeo = new THREE.BufferGeometry();
+  const rDustPos = new Float32Array(RIBBON_DUST * 3);
+  const rDustProg = new Float32Array(RIBBON_DUST);
+  const rDustSize = new Float32Array(RIBBON_DUST);
+  for (let i = 0; i < RIBBON_DUST; i++) {
+    const t = Math.random();
+    const idx = Math.min(RIBBON_SEGS, Math.floor(t * RIBBON_SEGS));
+    const p = mainSpiralPts[idx];
+    const spread = 0.04 + Math.random() * 0.14;
+    const a1 = Math.random() * Math.PI * 2;
+    const a2 = Math.random() * Math.PI * 2;
+    rDustPos[i * 3] = p.x + Math.cos(a1) * Math.sin(a2) * spread;
+    rDustPos[i * 3 + 1] = p.y + Math.cos(a2) * spread * 0.7;
+    rDustPos[i * 3 + 2] = p.z + Math.sin(a1) * Math.sin(a2) * spread;
+    rDustProg[i] = t;
+    rDustSize[i] = 1.4 + Math.random() * 3.1;
+  }
+  rDustGeo.setAttribute('position', new THREE.BufferAttribute(rDustPos, 3));
+  rDustGeo.setAttribute('aProg', new THREE.BufferAttribute(rDustProg, 1));
+  rDustGeo.setAttribute('aSize', new THREE.BufferAttribute(rDustSize, 1));
+
+  const rDustMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: renderer.getPixelRatio() },
+      uDraw: { value: 0 },
+      uFade: { value: 1 },
+      uColor: { value: curColors.cRibbon.clone() }
+    },
+    vertexShader: `
+      attribute float aProg;
+      attribute float aSize;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      uniform float uDraw;
+      varying float vVis;
+      varying float vSpark;
+      void main() {
+        vVis = smoothstep(uDraw + 0.01, uDraw - 0.04, aProg);
+        vSpark = 0.55 + 0.45 * sin(uTime * 4.5 + aProg * 60.0);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * uPixelRatio * (18.0 / max(3.0, -mv.z)) * vVis;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uFade;
+      varying float vVis;
+      varying float vSpark;
+      void main() {
+        if (vVis < 0.02) discard;
+        vec2 uv = gl_PointCoord - 0.5;
+        float d = length(uv);
+        if (d > 0.5) discard;
+        float g = exp(-d * d * 18.0);
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), g * 0.7), g * vVis * vSpark * uFade * 0.85);
+      }
+    `
+  });
+  const ribbonDust = new THREE.Points(rDustGeo, rDustMat);
+  treeGroup.add(ribbonDust);
+
+  // ========================
+  // E. 3D Crown Hero Crystal Snowflake (Tree Topper)
+  // ========================
+  const starGroup = new THREE.Group();
+  starGroup.position.set(0, TREE_TOP + 0.24, 0);
+  starGroup.scale.setScalar(0.001);
+  treeGroup.add(starGroup);
+
+  const topperMatFront = new THREE.SpriteMaterial({
+    map: heroSnowflakeTex,
+    color: curColors.cStar.clone(),
+    transparent: true,
+    opacity: 0.96,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const topperSprite = new THREE.Sprite(topperMatFront);
+  topperSprite.scale.set(1.48, 1.48, 1);
+  starGroup.add(topperSprite);
+
+  const topperFlareMat = new THREE.SpriteMaterial({
+    map: flareTex,
+    color: curColors.cMid.clone(),
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const topperFlare = new THREE.Sprite(topperFlareMat);
+  topperFlare.scale.set(2.15, 2.15, 1);
+  starGroup.add(topperFlare);
+
+  // 3D crossed crystal planes for parallax sheen (delicate opacity keeps filigree crisp)
+  const crystalPlaneMat = new THREE.MeshBasicMaterial({
+    map: heroSnowflakeTex,
+    color: 0xdff6ff,
+    transparent: true,
+    opacity: 0.34,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const crystalGeo = new THREE.PlaneGeometry(1.18, 1.18);
+  const cp1 = new THREE.Mesh(crystalGeo, crystalPlaneMat);
+  const cp2 = new THREE.Mesh(crystalGeo, crystalPlaneMat);
+  cp2.rotation.y = Math.PI / 3;
+  const cp3 = new THREE.Mesh(crystalGeo, crystalPlaneMat);
+  cp3.rotation.y = -Math.PI / 3;
+  starGroup.add(cp1, cp2, cp3);
+
+  // ========================
+  // F. Ice Floor Reflection & Rotating Base Halo Rings
+  // ========================
+  const baseGlowMat = new THREE.MeshBasicMaterial({
+    map: glowDiscTex,
+    color: curColors.cMid.clone(),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const baseGlow = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 7.8), baseGlowMat);
+  baseGlow.rotation.x = -Math.PI / 2;
+  baseGlow.position.y = ICE_Y;
+  treeGroup.add(baseGlow);
+
+  // Delicate particle rings on the ice plane
+  const baseRingCount = 540;
+  const brGeo = new THREE.BufferGeometry();
+  const brPos = new Float32Array(baseRingCount * 3);
+  for (let i = 0; i < baseRingCount; i++) {
+    const isOuter = i % 3 === 0;
+    const rad = isOuter ? (3.05 + (Math.random() - 0.5) * 0.14) : (2.38 + (Math.random() - 0.5) * 0.16);
+    const ang = Math.random() * Math.PI * 2;
+    brPos[i * 3] = Math.cos(ang) * rad;
+    brPos[i * 3 + 1] = ICE_Y + 0.02;
+    brPos[i * 3 + 2] = Math.sin(ang) * rad;
+  }
+  brGeo.setAttribute('position', new THREE.BufferAttribute(brPos, 3));
+  const baseRingMat = new THREE.PointsMaterial({
+    color: curColors.cMid.clone(),
+    size: 0.055,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const baseRingPts = new THREE.Points(brGeo, baseRingMat);
+  treeGroup.add(baseRingPts);
+
+  // ========================
+  // G. Intro Choreography Actors: Comet + Trail + Ice Ripples + Apex Dome Burst
+  // ========================
+  const cometHeadMat = new THREE.SpriteMaterial({
+    map: heroSnowflakeTex,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const cometHead = new THREE.Sprite(cometHeadMat);
+  cometHead.scale.set(1.25, 1.25, 1);
+  scene.add(cometHead);
+
+  // Dynamic comet particle trail
+  const TRAIL_LEN = 220;
+  const trailGeo = new THREE.BufferGeometry();
+  const trailPos = new Float32Array(TRAIL_LEN * 3);
+  const trailLife = new Float32Array(TRAIL_LEN);
+  const trailSize = new Float32Array(TRAIL_LEN);
+  for (let i = 0; i < TRAIL_LEN; i++) {
+    trailPos[i * 3] = 0; trailPos[i * 3 + 1] = -999; trailPos[i * 3 + 2] = 0;
+    trailLife[i] = 0;
+    trailSize[i] = 1.6 + Math.random() * 2.8;
+  }
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+  trailGeo.setAttribute('aLife', new THREE.BufferAttribute(trailLife, 1));
+  trailGeo.setAttribute('aSize', new THREE.BufferAttribute(trailSize, 1));
+
+  const trailMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uPixelRatio: { value: renderer.getPixelRatio() },
+      uColor: { value: curColors.cMid.clone() }
+    },
+    vertexShader: `
+      attribute float aLife;
+      attribute float aSize;
+      uniform float uPixelRatio;
+      varying float vLife;
+      void main() {
+        vLife = aLife;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * uPixelRatio * (19.0 / max(3.0, -mv.z)) * vLife;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying float vLife;
+      void main() {
+        if (vLife <= 0.01) discard;
+        vec2 uv = gl_PointCoord - 0.5;
+        float d = length(uv);
+        if (d > 0.5) discard;
+        float g = exp(-d * d * 18.0);
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), g * 0.72), g * vLife);
+      }
+    `
+  });
+  const cometTrail = new THREE.Points(trailGeo, trailMat);
+  scene.add(cometTrail);
+  let trailCursor = 0;
+
+  function emitTrailPoint(pos, spread = 0.09) {
+    const idx = trailCursor % TRAIL_LEN;
+    trailCursor++;
+    trailPos[idx * 3] = pos.x + (Math.random() - 0.5) * spread;
+    trailPos[idx * 3 + 1] = pos.y + (Math.random() - 0.5) * spread;
+    trailPos[idx * 3 + 2] = pos.z + (Math.random() - 0.5) * spread;
+    trailLife[idx] = 1.0;
+  }
+
+  // Two luminous concentric ice ripples (matching video t=00:01 & t=00:02!)
+  function createIceRipple() {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uProgress: { value: 1.0 },
+        uColor: { value: curColors.cRipple.clone() }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uProgress;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        void main() {
+          if (uProgress <= 0.0 || uProgress >= 1.0) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          float fade = pow(1.0 - uProgress, 1.35);
+
+          float r1 = uProgress * 0.92;
+          float r2 = max(0.0, uProgress - 0.16) * 0.85;
+          float r3 = max(0.0, uProgress - 0.30) * 0.65;
+
+          float ring1 = smoothstep(0.055, 0.0, abs(r - r1));
+          float ring2 = smoothstep(0.045, 0.0, abs(r - r2)) * 0.82;
+          float ring3 = smoothstep(0.04, 0.0, abs(r - r3)) * 0.55;
+          float centerGlow = exp(-r * r * 12.0) * (1.0 - uProgress) * 0.75;
+
+          float intensity = (ring1 + ring2 + ring3 + centerGlow) * fade;
+          if (intensity < 0.01) discard;
+          vec3 col = mix(uColor, vec3(1.0), clamp(ring1 * 0.72 + centerGlow * 0.5, 0.0, 1.0));
+          gl_FragColor = vec4(col, clamp(intensity, 0.0, 1.0));
+        }
+      `
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = ICE_Y + 0.06;
+    scene.add(mesh);
+    return { mesh, mat, startTime: -99 };
+  }
+
+  const ripple1 = createIceRipple();
+  const ripple2 = createIceRipple();
+
+  // Splash & Dome Crown Burst Particles (matches video t=00:05 hemisphere burst!)
+  const DOME_COUNT = isMobile ? 1600 : 2600;
+  const domeGeo = new THREE.BufferGeometry();
+  const domePos = new Float32Array(DOME_COUNT * 3);
+  const domeDir = new Float32Array(DOME_COUNT * 3);
+  const domeSize = new Float32Array(DOME_COUNT);
+  for (let i = 0; i < DOME_COUNT; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(Math.random() * 1.18 - 0.18); // upper-to-lower crown canopy
+    const speed = 1.1 + Math.random() * 2.2;
+    domeDir[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
+    domeDir[i * 3 + 1] = Math.cos(phi) * speed * 0.85;
+    domeDir[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
+    domeSize[i] = 1.6 + Math.random() * 3.0;
+  }
+  domeGeo.setAttribute('position', new THREE.BufferAttribute(domePos, 3));
+  domeGeo.setAttribute('aDir', new THREE.BufferAttribute(domeDir, 3));
+  domeGeo.setAttribute('aSize', new THREE.BufferAttribute(domeSize, 1));
+
+  const domeMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uAge: { value: 10 },
+      uPixelRatio: { value: renderer.getPixelRatio() },
+      uColor: { value: curColors.cMid.clone() }
+    },
+    vertexShader: `
+      attribute vec3 aDir;
+      attribute float aSize;
+      uniform float uAge;
+      uniform float uPixelRatio;
+      varying float vAlpha;
+      void main() {
+        float t = clamp(uAge, 0.0, 2.2);
+        float expand = 1.0 - exp(-t * 2.6);
+        vec3 p = vec3(0.0, 4.25, 0.0) + aDir * expand * 1.42;
+        p.y -= t * t * 0.95; // gentle waterfall gravity
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        vAlpha = smoothstep(0.0, 0.14, uAge) * smoothstep(2.05, 0.72, uAge);
+        gl_PointSize = aSize * uPixelRatio * (18.0 / max(3.0, -mv.z)) * vAlpha;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha < 0.01) discard;
+        vec2 uv = gl_PointCoord - 0.5;
+        float d = length(uv);
+        if (d > 0.5) discard;
+        float g = exp(-d * d * 18.0);
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), g * 0.72), g * vAlpha);
+      }
+    `
+  });
+  const domeBurst = new THREE.Points(domeGeo, domeMat);
+  treeGroup.add(domeBurst);
+
+  // ========================
+  // H. 3D Polaroid Photo Ornaments Gallery
+  // ========================
+  const photoGroup = new THREE.Group();
+  treeGroup.add(photoGroup);
+  const photoEntries = []; // { id, src, mesh, treePos, galaxyPos, baseRotY, phase }
+  let focusedPhoto = null;
+
+  function createPolaroidTexture(img, caption) {
+    const w = 360, h = 440;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+
+    // Frosty crystalline glass card
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#f8fdff');
+    bg.addColorStop(1, '#dcefff');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(8, 8, w - 16, h - 16, 16) : ctx.rect(8, 8, w - 16, h - 16);
+    ctx.fill();
+
+    // Soft inner border
+    ctx.strokeStyle = 'rgba(130, 205, 255, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Draw center-cropped photo
+    const px = 26, py = 26, pw = w - 52, ph = 316;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(px, py, pw, ph, 10) : ctx.rect(px, py, pw, ph);
+    ctx.clip();
+
+    const imgRatio = img.width / img.height;
+    const boxRatio = pw / ph;
+    let sx = 0, sy = 0, sw = img.width, sh = img.height;
+    if (imgRatio > boxRatio) {
+      sw = img.height * boxRatio;
+      sx = (img.width - sw) / 2;
+    } else {
+      sh = img.width / boxRatio;
+      sy = (img.height - sh) / 2;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, px, py, pw, ph);
+    ctx.restore();
+
+    // Caption at bottom
+    ctx.fillStyle = '#254266';
+    ctx.font = 'italic 500 22px "Georgia", "PingFang SC", serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(caption || 'Merry Christmas ❄', w / 2, h - 42);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function layoutPhotoSlots() {
+    const n = photoEntries.length;
+    photoEntries.forEach((entry, idx) => {
+      const t = (idx + 0.5) / Math.max(1, n);
+      const normY = 0.16 + t * 0.64;
+      const y = TREE_BOTTOM + normY * TREE_HEIGHT;
+      const r = Math.pow(1.0 - normY, 0.90) * BASE_RADIUS * 1.24 + 0.44;
+      const ang = idx * 2.39996; // Golden angle distribution
+      entry.treePos.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+      entry.baseRotY = -ang + Math.PI / 2;
+
+      const gAng = (idx / Math.max(1, n)) * Math.PI * 2;
+      const gRad = 4.6 + (idx % 2) * 1.1;
+      entry.galaxyPos.set(Math.cos(gAng) * gRad, (idx % 3 - 1) * 1.1 + 0.4, Math.sin(gAng) * gRad);
+    });
+    updatePhotoUI();
+  }
+
+  function addPhotoImage(img, srcUrl, caption) {
+    const tex = createPolaroidTexture(img, caption);
+    const geo = new THREE.PlaneGeometry(0.92, 1.12);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.96,
+      side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+
+    // Subtle luminous halo frame behind photo
+    const haloGeo = new THREE.PlaneGeometry(1.12, 1.32);
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: glowDiscTex,
+      color: curColors.cMid.clone(),
+      transparent: true,
+      opacity: 0.38,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.position.z = -0.02;
+    mesh.add(halo);
+
+    const entry = {
+      id: Date.now() + Math.random(),
+      src: srcUrl,
+      mesh,
+      haloMat,
+      treePos: new THREE.Vector3(),
+      galaxyPos: new THREE.Vector3(),
+      baseRotY: 0,
+      phase: Math.random() * Math.PI * 2
+    };
+    mesh.userData.photoEntry = entry;
+    photoGroup.add(mesh);
+    photoEntries.push(entry);
+    layoutPhotoSlots();
+  }
+
+  function removePhotoById(id) {
+    const idx = photoEntries.findIndex(e => e.id === id);
+    if (idx === -1) return;
+    const entry = photoEntries[idx];
+    if (focusedPhoto === entry) unfocusPhoto();
+    photoGroup.remove(entry.mesh);
+    entry.mesh.geometry.dispose();
+    entry.mesh.material.map.dispose();
+    entry.mesh.material.dispose();
+    photoEntries.splice(idx, 1);
+    layoutPhotoSlots();
+  }
+
+  function clearAllPhotos() {
+    while (photoEntries.length) removePhotoById(photoEntries[0].id);
+  }
+
+  function addDemoChristmasCards() {
+    const presets = [
+      { title: '初雪与星光', sub: 'Winter Magic', c1: '#0a2a54', c2: '#5cc4ff' },
+      { title: '平安喜乐', sub: 'Merry & Bright', c1: '#2d163b', c2: '#ff96c8' },
+      { title: '冬日限定浪漫', sub: 'Warm Wishes', c1: '#3b240b', c2: '#ffd074' },
+      { title: '岁岁常欢愉', sub: 'Noel 2026', c1: '#092e25', c2: '#5fe2a6' }
+    ];
+    presets.forEach((p, idx) => {
+      const c = document.createElement('canvas');
+      c.width = 400; c.height = 420;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 400, 420);
+      g.addColorStop(0, p.c1);
+      g.addColorStop(1, p.c2);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 400, 420);
+
+      // Stars
+      for (let s = 0; s < 36; s++) {
+        ctx.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.7})`;
+        ctx.beginPath();
+        ctx.arc(Math.random() * 400, Math.random() * 340, 1 + Math.random() * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Minimalist golden/white tree glyph
+      ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(200, 95); ctx.lineTo(130, 235); ctx.lineTo(270, 235); ctx.closePath();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 32px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.title, 200, 310);
+      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.font = 'italic 18px Georgia, serif';
+      ctx.fillText(p.sub, 200, 345);
+
+      const url = c.toDataURL('image/png');
+      const img = new Image();
+      img.onload = () => addPhotoImage(img, url, p.sub + ' ❄');
+      img.src = url;
+    });
+    showToast('已挂载 4 张冬日星光贺卡，点击树上卡片可放大');
+  }
+
+  function updatePhotoUI() {
+    const badge = document.getElementById('photo-count');
+    badge.textContent = photoEntries.length;
+    badge.style.display = photoEntries.length > 0 ? 'inline-flex' : 'none';
+
+    const grid = document.getElementById('photo-grid');
+    grid.innerHTML = '';
+    if (photoEntries.length === 0) {
+      grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:18px 0; font-size:12px; color:var(--text-dim);">还没有添加照片，点击下方按钮选择合照或载入示例贺卡</div>';
+      return;
+    }
+    photoEntries.forEach(e => {
+      const item = document.createElement('div');
+      item.className = 'photo-thumb';
+      item.innerHTML = `<img src="${e.src}" alt="photo"><button title="移除">&times;</button>`;
+      item.querySelector('button').onclick = () => removePhotoById(e.id);
+      grid.appendChild(item);
+    });
+  }
+
+  function focusPhoto(entry) {
+    focusedPhoto = entry;
+    document.getElementById('photo-focus-tip').classList.add('show');
+    musicBox.playSparkleChime();
+  }
+
+  function unfocusPhoto() {
+    focusedPhoto = null;
+    document.getElementById('photo-focus-tip').classList.remove('show');
+  }
+
+  // ========================
+  // I. Intro Timeline Controller (Matches & Elevates Video 0~9s)
+  // ========================
+  let introTime = 0;
+  let introActive = true;
+  let ripple1Triggered = false;
+  let ripple2Triggered = false;
+  let domeTriggered = false;
+  let greetingTriggered = false;
+
+  let targetScatter = 0;
+  let currentScatter = 0;
+  let wishPulse = -10;
+
+  function triggerWishWave() {
+    wishPulse = 0.0;
+    musicBox.playSparkleChime();
+  }
+
+  function resetIntro() {
+    introTime = 0;
+    introActive = true;
+    ripple1Triggered = false;
+    ripple2Triggered = false;
+    domeTriggered = false;
+    greetingTriggered = false;
+    targetScatter = 0;
+    unfocusPhoto();
+
+    treeUniforms.uBuild.value = 0;
+    mainRibbonCore.mat.uniforms.uDraw.value = 0;
+    mainRibbonHalo.mat.uniforms.uDraw.value = 0;
+    subRibbon.mat.uniforms.uDraw.value = 0;
+    rDustMat.uniforms.uDraw.value = 0;
+    starGroup.scale.setScalar(0.001);
+    baseGlowMat.opacity = 0;
+    baseRingMat.opacity = 0;
+    ripple1.mat.uniforms.uProgress.value = 1.0;
+    ripple2.mat.uniforms.uProgress.value = 1.0;
+    domeMat.uniforms.uAge.value = 10.0;
+
+    for (let i = 0; i < TRAIL_LEN; i++) trailLife[i] = 0;
+    trailGeo.attributes.aLife.needsUpdate = true;
+
+    const mask = document.getElementById('greeting-mask');
+    mask.classList.remove('writing');
+    void mask.offsetWidth;
+    document.getElementById('greeting-sub').classList.remove('show');
+    document.getElementById('custom-dedication').classList.remove('show');
+    updateScatterButton();
+  }
+
+  function evalQuadraticBezier(p0, p1, p2, t, out) {
+    const mt = 1 - t;
+    out.set(
+      mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x,
+      mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y,
+      mt * mt * p0.z + 2 * mt * t * p1.z + t * t * p2.z
+    );
+    return out;
+  }
+
+  const pArc1A = new THREE.Vector3(-4.9, 3.0, 1.4);
+  const pArc1C = new THREE.Vector3(-2.8, 3.9, 1.9);
+  const pArc1B = new THREE.Vector3(-1.45, ICE_Y + 0.14, 0.75);
+
+  const pArc2C = new THREE.Vector3(-0.35, 1.45, 2.2);
+  const pArc2B = new THREE.Vector3(0.45, ICE_Y + 0.14, 1.15);
+
+  const pArc3C = new THREE.Vector3(2.4, -2.6, 1.8);
+  const cometPos = new THREE.Vector3();
+
+  // ========================
+  // J. Theme Switching & Custom Dedication
+  // ========================
+  function applyTheme(key, announce = false) {
+    if (!THEMES[key]) return;
+    currentThemeKey = key;
+    const t = THEMES[key];
+    targetColors = themeToVecs(key);
+
+    document.documentElement.style.setProperty('--accent', t.accent);
+    document.documentElement.style.setProperty('--accent-soft', t.accentSoft);
+    document.body.style.background = t.bg;
+    document.getElementById('aurora-backdrop').style.background = t.aurora;
+    document.getElementById('brand-theme-label').textContent = t.name;
+    document.getElementById('grad-stop-1').setAttribute('stop-color', t.grad[0]);
+    document.getElementById('grad-stop-2').setAttribute('stop-color', t.grad[1]);
+    document.getElementById('grad-stop-3').setAttribute('stop-color', t.grad[2]);
+    document.getElementById('greeting-svg-wrap').style.filter = t.glow;
+
+    document.querySelectorAll('.theme-dot').forEach(dot => {
+      dot.classList.toggle('active', dot.dataset.theme === key);
+    });
+    document.getElementById('input-theme').value = key;
+
+    if (announce) showToast(`已切换主题：${t.name}`);
+  }
+
+  function applyCustomTexts() {
+    const ded = document.getElementById('custom-dedication');
+    const sub = document.getElementById('greeting-sub');
+    if (customTo || customMsg) {
+      sub.textContent = customTo ? `FOR ${customTo}` : 'A CRYSTAL NIGHT MADE FOR YOU';
+      ded.textContent = customMsg || '愿这一树的星光与初雪，陪你度过最温柔的圣诞夜 ❄';
+      ded.style.display = 'block';
+    } else {
+      sub.textContent = 'WISH YOU A MAGICAL WINTER NIGHT';
+      ded.textContent = '';
+      ded.style.display = 'none';
+    }
+    document.getElementById('input-to').value = customTo;
+    document.getElementById('input-msg').value = customMsg;
+  }
+
+  applyTheme(currentThemeKey, false);
+  applyCustomTexts();
+
+  // ========================
+  // K. Touch & Mouse Interaction (Smooth Inertia + Pinch Zoom + Raycast Photo Click)
+  // ========================
+  let rotY = 0;
+  let rotVelY = 0.0042;
+  let rotX = 0.04;
+  let targetRotX = 0.04;
+  let isDragging = false;
+  let dragDistance = 0;
+  let lastPtrX = 0;
+  let lastPtrY = 0;
+  let lastTapTime = 0;
+  let pinchStartDist = 0;
+  let pinchStartZoom = baseCamZ;
+
+  const raycaster = new THREE.Raycaster();
+  const pointerNDC = new THREE.Vector2();
+
+  function handleTapOrClick(clientX, clientY) {
+    const now = performance.now();
+    // Double tap -> wish wave burst!
+    if (now - lastTapTime < 310 && !focusedPhoto) {
+      triggerWishWave();
+      showToast('✨ 许愿星尘已点亮');
+      lastTapTime = 0;
+      return;
+    }
+    lastTapTime = now;
+
+    // Check photo hit
+    pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+    pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+
+    if (photoEntries.length > 0) {
+      const meshes = photoEntries.map(e => e.mesh);
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (hits.length > 0) {
+        const hitEntry = hits[0].object.userData.photoEntry;
+        if (focusedPhoto === hitEntry) unfocusPhoto();
+        else focusPhoto(hitEntry);
+        return;
+      }
+    }
+
+    if (focusedPhoto) {
+      unfocusPhoto();
+      return;
+    }
+
+    // Check click near tree top star -> trigger wish wave
+    const starWorld = new THREE.Vector3();
+    starGroup.getWorldPosition(starWorld);
+    starWorld.project(camera);
+    const sx = (starWorld.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-starWorld.y * 0.5 + 0.5) * window.innerHeight;
+    if (Math.hypot(clientX - sx, clientY - sy) < 62) {
+      triggerWishWave();
+      showToast('❄ 冰晶之星被点亮啦');
+    }
+  }
+
+  const domEl = renderer.domElement;
+
+  domEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return; // handled by touch events for multi-touch pinch
+    isDragging = true;
+    dragDistance = 0;
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!isDragging || e.pointerType === 'touch') return;
+    const dx = e.clientX - lastPtrX;
+    const dy = e.clientY - lastPtrY;
+    dragDistance += Math.hypot(dx, dy);
+    rotVelY = dx * 0.0046;
+    rotY += dx * 0.0052;
+    targetRotX = Math.max(-0.26, Math.min(0.42, targetRotX + dy * 0.0028));
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (!isDragging || e.pointerType === 'touch') return;
+    isDragging = false;
+    if (dragDistance < 8) handleTapOrClick(e.clientX, e.clientY);
+  });
+
+  domEl.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    targetCamZ = Math.max(6.8, Math.min(22.5, targetCamZ + e.deltaY * 0.008));
+  }, { passive: false });
+
+  // Multi-touch for mobile (drag + pinch zoom + swipe next photo)
+  let touchStartX = 0, touchStartY = 0;
+  domEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      isDragging = true;
+      dragDistance = 0;
+      lastPtrX = touchStartX = e.touches[0].clientX;
+      lastPtrY = touchStartY = e.touches[0].clientY;
+    } else if (e.touches.length === 2) {
+      isDragging = false;
+      pinchStartDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      pinchStartZoom = targetCamZ;
+    }
+  }, { passive: true });
+
+  domEl.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1 && isDragging) {
+      const dx = e.touches[0].clientX - lastPtrX;
+      const dy = e.touches[0].clientY - lastPtrY;
+      dragDistance += Math.hypot(dx, dy);
+      if (!focusedPhoto) {
+        rotVelY = dx * 0.0052;
+        rotY += dx * 0.0062;
+        targetRotX = Math.max(-0.26, Math.min(0.42, targetRotX + dy * 0.0032));
+      }
+      lastPtrX = e.touches[0].clientX;
+      lastPtrY = e.touches[0].clientY;
+    } else if (e.touches.length === 2 && pinchStartDist > 0) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const scale = pinchStartDist / Math.max(20, dist);
+      targetCamZ = Math.max(6.8, Math.min(22.5, pinchStartZoom * scale));
+    }
+  }, { passive: true });
+
+  domEl.addEventListener('touchend', (e) => {
+    if (e.touches.length === 0) {
+      if (focusedPhoto && dragDistance > 45 && photoEntries.length > 1) {
+        const swipeX = lastPtrX - touchStartX;
+        const curIdx = photoEntries.indexOf(focusedPhoto);
+        const nextIdx = (curIdx + (swipeX < 0 ? 1 : -1) + photoEntries.length) % photoEntries.length;
+        focusPhoto(photoEntries[nextIdx]);
+      } else if (isDragging && dragDistance < 12) {
+        handleTapOrClick(lastPtrX, lastPtrY);
+      }
+      isDragging = false;
+      pinchStartDist = 0;
+    }
+  });
+
+  // ========================
+  // L. AI Hand Gesture Control (MediaPipe Hands, On-Demand)
+  // ========================
+  let gestureEnabled = false;
+  let gestureStream = null;
+  let mpHands = null;
+  let gestureLoopId = null;
+  let gestureControlActive = false;
+  let gestureTargetRotVel = 0;
+  let gestureTargetTilt = 0.04;
+  let lastVictoryAt = 0;
+  let lastPinchAt = 0;
+  let prevHandX = null;
+
+  const HAND_CONNECTIONS = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],[0,17]
+  ];
+
+  async function startGestures() {
+    const panel = document.getElementById('gesture-panel');
+    const stateEl = document.getElementById('gesture-state-text');
+    const emojiEl = document.getElementById('gesture-emoji');
+    const videoEl = document.getElementById('gesture-video');
+    const gCanvas = document.getElementById('gesture-canvas');
+    const gCtx = gCanvas.getContext('2d');
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('当前浏览器不支持摄像头，请使用 HTTPS 或直接触控/点「星海」体验', 4000);
+      return;
+    }
+
+    gestureEnabled = true;
+    panel.classList.add('open');
+    document.getElementById('btn-gesture').classList.add('active');
+    stateEl.textContent = '请求摄像头权限...';
+
+    try {
+      gestureStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+        audio: false
+      });
+      videoEl.srcObject = gestureStream;
+      await videoEl.play();
+
+      stateEl.textContent = '加载手势 AI 模型...';
+      if (!window.Hands) {
+        await loadScriptFallback([
+          'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js',
+          'https://unpkg.com/@mediapipe/hands@0.4.1675469240/hands.js'
+        ]);
+      }
+
+      mpHands = new window.Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+      });
+      mpHands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: isMobile ? 0 : 1,
+        minDetectionConfidence: 0.62,
+        minTrackingConfidence: 0.56
+      });
+
+      mpHands.onResults((results) => {
+        gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+        if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+          gestureControlActive = false;
+          prevHandX = null;
+          stateEl.textContent = '请将手掌举到镜头前';
+          emojiEl.textContent = '👋';
+          return;
+        }
+
+        const lm = results.multiHandLandmarks[0];
+        gestureControlActive = true;
+
+        // Draw crystalline neon hand skeleton
+        gCtx.strokeStyle = THEMES[currentThemeKey].accent;
+        gCtx.lineWidth = 2;
+        HAND_CONNECTIONS.forEach(([a, b]) => {
+          gCtx.beginPath();
+          gCtx.moveTo(lm[a].x * gCanvas.width, lm[a].y * gCanvas.height);
+          gCtx.lineTo(lm[b].x * gCanvas.width, lm[b].y * gCanvas.height);
+          gCtx.stroke();
+        });
+        gCtx.fillStyle = '#ffffff';
+        lm.forEach(p => {
+          gCtx.beginPath();
+          gCtx.arc(p.x * gCanvas.width, p.y * gCanvas.height, 2.5, 0, Math.PI * 2);
+          gCtx.fill();
+        });
+
+        // Analyze finger states relative to wrist (0) & middle MCP (9)
+        const wrist = lm[0];
+        const mcp9 = lm[9];
+        const palmScale = Math.hypot(mcp9.x - wrist.x, mcp9.y - wrist.y) + 0.001;
+
+        const dist = (i, j) => Math.hypot(lm[i].x - lm[j].x, lm[i].y - lm[j].y) / palmScale;
+        const indexExt = dist(8, 0) > dist(6, 0) * 1.15;
+        const middleExt = dist(12, 0) > dist(10, 0) * 1.15;
+        const ringExt = dist(16, 0) > dist(14, 0) * 1.15;
+        const pinkyExt = dist(20, 0) > dist(18, 0) * 1.15;
+        const thumbExt = dist(4, 17) > 0.92;
+        const extCount = [thumbExt, indexExt, middleExt, ringExt, pinkyExt].filter(Boolean).length;
+
+        // Pinch detection (thumb tip 4 & index tip 8)
+        const pinchDist = dist(4, 8);
+        const now = performance.now();
+
+        // Hand horizontal motion drives rotation
+        const handX = 1.0 - lm[9].x; // mirrored
+        if (prevHandX !== null) {
+          const deltaX = handX - prevHandX;
+          gestureTargetRotVel = deltaX * 2.4;
+        }
+        prevHandX = handX;
+        gestureTargetTilt = (lm[9].y - 0.5) * 0.52;
+
+        if (pinchDist < 0.34 && !ringExt && !pinkyExt) {
+          stateEl.textContent = '捏合：抓取展示照片';
+          emojiEl.textContent = '🤏';
+          if (now - lastPinchAt > 1200) {
+            lastPinchAt = now;
+            if (photoEntries.length > 0) {
+              if (!focusedPhoto) focusPhoto(photoEntries[0]);
+              else {
+                const next = (photoEntries.indexOf(focusedPhoto) + 1) % photoEntries.length;
+                focusPhoto(photoEntries[next]);
+              }
+            } else {
+              triggerWishWave();
+              showToast('🤏 捏合触发星尘许愿（添加照片后可隔空抓取）');
+            }
+          }
+        } else if (indexExt && middleExt && !ringExt && !pinkyExt) {
+          stateEl.textContent = '比耶：极光焕色许愿';
+          emojiEl.textContent = '✌️';
+          if (now - lastVictoryAt > 1800) {
+            lastVictoryAt = now;
+            const nextKey = THEME_KEYS[(THEME_KEYS.indexOf(currentThemeKey) + 1) % THEME_KEYS.length];
+            applyTheme(nextKey, true);
+            triggerWishWave();
+          }
+        } else if (extCount >= 4) {
+          stateEl.textContent = '张开手掌：星海漫天';
+          emojiEl.textContent = '🖐';
+          targetScatter = 1;
+          updateScatterButton();
+        } else if (extCount <= 1) {
+          stateEl.textContent = '握拳：凝聚冰晶树';
+          emojiEl.textContent = '✊';
+          targetScatter = 0;
+          if (focusedPhoto) unfocusPhoto();
+          updateScatterButton();
+        } else {
+          stateEl.textContent = '隔空挥手旋转中';
+          emojiEl.textContent = '✨';
+        }
+      });
+
+      stateEl.textContent = '隔空手势已就绪';
+      emojiEl.textContent = '✨';
+      showToast('✋ 隔空手势已开启：张手散开、握拳聚树、挥手旋转');
+
+      let processing = false;
+      async function pumpFrame() {
+        if (!gestureEnabled) return;
+        if (!processing && videoEl.readyState >= 2) {
+          processing = true;
+          try { await mpHands.send({ image: videoEl }); } catch (_) {}
+          processing = false;
+        }
+        gestureLoopId = requestAnimationFrame(pumpFrame);
+      }
+      pumpFrame();
+    } catch (err) {
+      stopGestures();
+      showToast('摄像头未授权或模型不可达，可直接用触控与「星海」按钮控树', 3800);
+    }
+  }
+
+  function stopGestures() {
+    gestureEnabled = false;
+    gestureControlActive = false;
+    prevHandX = null;
+    if (gestureLoopId) cancelAnimationFrame(gestureLoopId);
+    if (gestureStream) {
+      gestureStream.getTracks().forEach(t => t.stop());
+      gestureStream = null;
+    }
+    if (mpHands && mpHands.close) {
+      try { mpHands.close(); } catch (_) {}
+      mpHands = null;
+    }
+    document.getElementById('gesture-panel').classList.remove('open');
+    document.getElementById('btn-gesture').classList.remove('active');
+  }
+
+  // ========================
+  // M. UI Bindings
+  // ========================
+  function updateScatterButton() {
+    const btn = document.getElementById('btn-scatter');
+    const lbl = document.getElementById('scatter-label');
+    btn.classList.toggle('active', targetScatter > 0.5);
+    lbl.textContent = targetScatter > 0.5 ? '聚树' : '星海';
+  }
+
+  document.getElementById('btn-scatter').onclick = () => {
+    targetScatter = targetScatter > 0.5 ? 0 : 1;
+    if (targetScatter < 0.5 && focusedPhoto) unfocusPhoto();
+    updateScatterButton();
+    musicBox.playSparkleChime();
+    showToast(targetScatter > 0.5 ? '✨ 万千冰晶已化作星海' : '🎄 星辰凝聚，重塑圣诞树');
+  };
+
+  document.getElementById('btn-gesture').onclick = () => {
+    if (gestureEnabled) {
+      stopGestures();
+      showToast('已关闭隔空手势');
+    } else {
+      startGestures();
+    }
+  };
+
+  document.getElementById('btn-music').onclick = () => {
+    const on = musicBox.toggle();
+    document.getElementById('btn-music').classList.toggle('active', on);
+    showToast(on ? '🎵 圣诞水晶八音盒已开启' : '🔇 音乐已暂停');
+  };
+
+  document.getElementById('btn-replay').onclick = () => {
+    resetIntro();
+    showToast('❄ 正在重播流星成树动画');
+  };
+
+  document.getElementById('btn-zen').onclick = () => {
+    const zen = document.body.classList.toggle('zen-mode');
+    if (!zen) showToast('已恢复控制界面');
+  };
+
+  // Theme dots
+  document.querySelectorAll('.theme-dot').forEach(dot => {
+    dot.onclick = () => {
+      applyTheme(dot.dataset.theme, true);
+      triggerWishWave();
+    };
+  });
+
+  // Photos modal
+  document.getElementById('btn-photos').onclick = () => {
+    updatePhotoUI();
+    document.getElementById('modal-photos').classList.add('open');
+  };
+
+  document.getElementById('btn-upload-photos').onclick = () => {
+    document.getElementById('photo-file-input').click();
+  };
+
+  document.getElementById('photo-file-input').onchange = (e) => {
+    const files = Array.from(e.target.files || []).slice(0, 12);
+    if (!files.length) return;
+    files.forEach((file, idx) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const cap = customTo ? `${customTo} · ❄` : `Memory #${photoEntries.length + 1}`;
+          addPhotoImage(img, ev.target.result, cap);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    e.target.value = '';
+    document.getElementById('modal-photos').classList.remove('open');
+    showToast(`已将 ${files.length} 张专属合照挂上圣诞树，点击卡片可放大`);
+  };
+
+  document.getElementById('btn-demo-cards').onclick = () => {
+    addDemoChristmasCards();
+    document.getElementById('modal-photos').classList.remove('open');
+  };
+
+  document.getElementById('btn-clear-photos').onclick = () => {
+    clearAllPhotos();
+    showToast('已清空树上照片');
+  };
+
+  // Share modal
+  document.getElementById('btn-share').onclick = () => {
+    document.getElementById('modal-share').classList.add('open');
+  };
+
+  document.getElementById('btn-copy-link').onclick = async () => {
+    customTo = document.getElementById('input-to').value.trim().slice(0, 28);
+    customMsg = document.getElementById('input-msg').value.trim().slice(0, 44);
+    const chosenTheme = document.getElementById('input-theme').value;
+    applyTheme(chosenTheme, false);
+    applyCustomTexts();
+
+    const url = new URL(location.href);
+    url.search = '';
+    if (chosenTheme !== 'frozen') url.searchParams.set('theme', chosenTheme);
+    if (customTo) url.searchParams.set('to', customTo);
+    if (customMsg) url.searchParams.set('msg', customMsg);
+
+    const shareUrl = url.toString();
+    try {
+      window.history.replaceState({}, '', shareUrl);
+    } catch (_) {}
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('✅ 专属定制链接已复制，快发给好朋友吧！', 3400);
+    } catch (_) {
+      prompt('复制下方专属链接发给好友：', shareUrl);
+    }
+    document.getElementById('modal-share').classList.remove('open');
+    document.getElementById('greeting-sub').classList.add('show');
+    document.getElementById('custom-dedication').classList.add('show');
+  };
+
+  // Close modals
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.onclick = () => document.getElementById(btn.dataset.close).classList.remove('open');
+  });
+  document.querySelectorAll('.modal-backdrop').forEach(bg => {
+    bg.addEventListener('click', (e) => {
+      if (e.target === bg) bg.classList.remove('open');
+    });
+  });
+
+  // Resize
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 2 : 2));
+    const pr = renderer.getPixelRatio();
+    treeUniforms.uPixelRatio.value = pr;
+    starMat.uniforms.uPixelRatio.value = pr;
+    snowMat.uniforms.uPixelRatio.value = pr;
+    rDustMat.uniforms.uPixelRatio.value = pr;
+    trailMat.uniforms.uPixelRatio.value = pr;
+    domeMat.uniforms.uPixelRatio.value = pr;
+    baseCamZ = computeBaseCameraZ();
+    targetCamZ = baseCamZ;
+  });
+
+  // ========================
+  // N. Main Animation Loop
+  // ========================
+  const clock = new THREE.Clock();
+  const tmpVec = new THREE.Vector3();
+
+  // Hide loader gracefully and start intro
+  setTimeout(() => {
+    document.getElementById('loader').classList.add('done');
+    resetIntro();
+  }, 380);
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, clock.getDelta());
+    const elapsed = clock.elapsedTime;
+
+    // 1. Smoothly morph theme colors
+    const colorLerp = Math.min(1, dt * 3.2);
+    curColors.cInner.lerp(targetColors.cInner, colorLerp);
+    curColors.cMid.lerp(targetColors.cMid, colorLerp);
+    curColors.cOuter.lerp(targetColors.cOuter, colorLerp);
+    curColors.cOrnA.lerp(targetColors.cOrnA, colorLerp);
+    curColors.cOrnB.lerp(targetColors.cOrnB, colorLerp);
+    curColors.cRibbon.lerp(targetColors.cRibbon, colorLerp);
+    curColors.cStar.lerp(targetColors.cStar, colorLerp);
+    curColors.cRipple.lerp(targetColors.cRipple, colorLerp);
+
+    treeUniforms.uInner.value.copy(curColors.cInner);
+    treeUniforms.uMid.value.copy(curColors.cMid);
+    treeUniforms.uOuter.value.copy(curColors.cOuter);
+    treeUniforms.uOrnA.value.copy(curColors.cOrnA);
+    treeUniforms.uOrnB.value.copy(curColors.cOrnB);
+    starMat.uniforms.uTint.value.copy(curColors.cMid);
+    mainRibbonHalo.mat.uniforms.uColor.value.copy(curColors.cRibbon);
+    subRibbon.mat.uniforms.uColor.value.copy(curColors.cRibbon);
+    rDustMat.uniforms.uColor.value.copy(curColors.cRibbon);
+    trailMat.uniforms.uColor.value.copy(curColors.cMid);
+    domeMat.uniforms.uColor.value.copy(curColors.cMid);
+    ripple1.mat.uniforms.uColor.value.copy(curColors.cRipple);
+    ripple2.mat.uniforms.uColor.value.copy(curColors.cRipple);
+    topperMatFront.color.copy(curColors.cStar);
+    topperFlareMat.color.copy(curColors.cMid);
+    baseGlowMat.color.copy(curColors.cMid);
+    baseRingMat.color.copy(curColors.cMid);
+
+    // 2. Update time uniforms
+    treeUniforms.uTime.value = elapsed;
+    starMat.uniforms.uTime.value = elapsed;
+    snowMat.uniforms.uTime.value = elapsed;
+    mainRibbonCore.mat.uniforms.uTime.value = elapsed;
+    mainRibbonHalo.mat.uniforms.uTime.value = elapsed;
+    subRibbon.mat.uniforms.uTime.value = elapsed;
+    rDustMat.uniforms.uTime.value = elapsed;
+
+    // 3. Wish Shockwave
+    if (wishPulse >= 0) {
+      wishPulse += dt * 0.92;
+      if (wishPulse > 1.45) wishPulse = -10;
+    }
+    treeUniforms.uPulse.value = wishPulse;
+
+    // 4. Intro 4-Act Choreography
+    if (introActive) {
+      introTime += dt;
+
+      if (introTime < 1.05) {
+        // Act 1a: Comet arcs down to left ice surface
+        const t = introTime / 1.05;
+        evalQuadraticBezier(pArc1A, pArc1C, pArc1B, t, cometPos);
+        cometHead.position.copy(cometPos);
+        cometHeadMat.opacity = Math.min(1, t * 5);
+        cometHead.material.rotation = elapsed * 2.4;
+        for (let k = 0; k < 4; k++) emitTrailPoint(cometPos, 0.13);
+      } else if (introTime < 2.15) {
+        // Act 1b: Ripple 1 bursts & comet bounces to center ice
+        if (!ripple1Triggered) {
+          ripple1Triggered = true;
+          ripple1.mesh.position.set(pArc1B.x, ICE_Y + 0.06, pArc1B.z);
+          ripple1.startTime = introTime;
+          musicBox.playSparkleChime();
+        }
+        const t = (introTime - 1.05) / 1.10;
+        evalQuadraticBezier(pArc1B, pArc2C, pArc2B, t, cometPos);
+        cometHead.position.copy(cometPos);
+        cometHeadMat.opacity = 1.0;
+        cometHead.material.rotation = elapsed * 3.0;
+        for (let k = 0; k < 4; k++) emitTrailPoint(cometPos, 0.12);
+      } else if (introTime < 2.55) {
+        // Act 1c: Ripple 2 bursts & comet glides smoothly into base of spiral
+        if (!ripple2Triggered) {
+          ripple2Triggered = true;
+          ripple2.mesh.position.set(pArc2B.x, ICE_Y + 0.06, pArc2B.z);
+          ripple2.startTime = introTime;
+          musicBox.playSparkleChime();
+        }
+        const t = (introTime - 2.15) / 0.40;
+        const spiralStart = mainSpiralPts[0].clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+        evalQuadraticBezier(pArc2B, pArc3C, spiralStart, t, cometPos);
+        cometHead.position.copy(cometPos);
+        cometHead.scale.setScalar(1.25 - t * 0.48);
+        for (let k = 0; k < 3; k++) emitTrailPoint(cometPos, 0.08);
+      } else if (introTime < 4.75) {
+        // Act 2: Comet ascends along spiral ribbon, weaving luminous thread
+        const rawT = (introTime - 2.55) / 2.20;
+        const easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+        mainRibbonCore.mat.uniforms.uDraw.value = easeT;
+        mainRibbonHalo.mat.uniforms.uDraw.value = easeT;
+        rDustMat.uniforms.uDraw.value = easeT;
+
+        const idx = Math.min(RIBBON_SEGS, Math.floor(easeT * RIBBON_SEGS));
+        const localP = mainSpiralPts[idx].clone();
+        localP.applyMatrix4(treeGroup.matrixWorld);
+        cometHead.position.copy(localP);
+        cometHead.scale.setScalar(0.75 + easeT * 0.35);
+        cometHeadMat.opacity = 1.0;
+        for (let k = 0; k < 3; k++) emitTrailPoint(localP, 0.07);
+      } else {
+        // Act 3: Apex Dome Burst & Waterfall Particle Cascade forming the 7-tier tree
+        cometHeadMat.opacity = Math.max(0, cometHeadMat.opacity - dt * 4.5);
+        mainRibbonCore.mat.uniforms.uDraw.value = 1.0;
+        mainRibbonHalo.mat.uniforms.uDraw.value = 1.0;
+        rDustMat.uniforms.uDraw.value = 1.0;
+
+        if (!domeTriggered) {
+          domeTriggered = true;
+          domeMat.uniforms.uAge.value = 0.0;
+          musicBox.playSparkleChime();
+        }
+        domeMat.uniforms.uAge.value += dt * 1.08;
+
+        const cascadeT = Math.min(1.0, (introTime - 4.78) / 1.85);
+        treeUniforms.uBuild.value = cascadeT;
+
+        // Secondary delicate ribbon fades in
+        subRibbon.mat.uniforms.uDraw.value = Math.min(1.0, Math.max(0, (introTime - 5.1) / 1.4));
+
+        // Tree topper star blooms majestically
+        const starGrow = Math.min(1.0, (introTime - 4.72) / 0.85);
+        const sEase = 1 - Math.pow(1 - starGrow, 3);
+        starGroup.scale.setScalar(Math.max(0.001, sEase));
+
+        // Base ice reflection & snow intensify
+        baseGlowMat.opacity = Math.min(0.68, cascadeT * 0.68);
+        baseRingMat.opacity = Math.min(0.62, cascadeT * 0.62);
+        snowMat.uniforms.uOpacity.value = 0.35 + cascadeT * 0.60;
+
+        // Act 4: Handwritten "Merry Christmas" stroke reveal
+        if (!greetingTriggered && introTime > 5.85) {
+          greetingTriggered = true;
+          document.getElementById('greeting-mask').classList.add('writing');
+          setTimeout(() => {
+            document.getElementById('greeting-sub').classList.add('show');
+            document.getElementById('custom-dedication').classList.add('show');
+          }, 1250);
+        }
+
+        if (introTime > 9.5) {
+          introActive = false;
+          treeUniforms.uBuild.value = 1.0;
+          subRibbon.mat.uniforms.uDraw.value = 1.0;
+          starGroup.scale.setScalar(1.0);
+        }
+      }
+
+      // Advance ice ripples
+      if (ripple1Triggered) {
+        ripple1.mat.uniforms.uProgress.value = Math.min(1.0, (introTime - ripple1.startTime) / 1.35);
+      }
+      if (ripple2Triggered) {
+        ripple2.mat.uniforms.uProgress.value = Math.min(1.0, (introTime - ripple2.startTime) / 1.45);
+      }
+    }
+
+    // Decay comet trail particles
+    let anyTrailAlive = false;
+    for (let i = 0; i < TRAIL_LEN; i++) {
+      if (trailLife[i] > 0) {
+        trailLife[i] = Math.max(0, trailLife[i] - dt * 1.45);
+        trailPos[i * 3 + 1] += dt * 0.12;
+        anyTrailAlive = true;
+      }
+    }
+    if (anyTrailAlive) {
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.attributes.aLife.needsUpdate = true;
+    }
+
+    // 5. Scatter / Galaxy Morphing
+    currentScatter += (targetScatter - currentScatter) * Math.min(1, dt * 3.0);
+    treeUniforms.uScatter.value = currentScatter;
+
+    const ribbonVis = Math.max(0, 1.0 - currentScatter * 1.45);
+    mainRibbonCore.mat.uniforms.uFade.value = ribbonVis;
+    mainRibbonHalo.mat.uniforms.uFade.value = ribbonVis;
+    subRibbon.mat.uniforms.uFade.value = ribbonVis;
+    rDustMat.uniforms.uFade.value = ribbonVis;
+    if (!introActive) {
+      baseGlowMat.opacity = 0.68 * (1.0 - currentScatter * 0.72);
+      baseRingMat.opacity = 0.62 * (1.0 - currentScatter * 0.72);
+    }
+
+    // 6. Rotation & Camera Motion
+    if (gestureControlActive) {
+      rotVelY += (gestureTargetRotVel - rotVelY) * Math.min(1, dt * 5.0);
+      targetRotX += (gestureTargetTilt - targetRotX) * Math.min(1, dt * 3.5);
+    } else if (!isDragging) {
+      const idleSpeed = focusedPhoto ? 0.0005 : (0.0038 + currentScatter * 0.0014);
+      rotVelY += (idleSpeed - rotVelY) * Math.min(1, dt * 2.4);
+    }
+    rotY += rotVelY;
+    rotX += (targetRotX - rotX) * Math.min(1, dt * 4.5);
+
+    treeGroup.rotation.y = rotY;
+    treeGroup.rotation.x = rotX;
+    baseRingPts.rotation.y = -elapsed * 0.16;
+
+    // Star topper crystalline shimmer & gentle spin
+    const starPulse = 1.0 + Math.sin(elapsed * 2.8) * 0.065;
+    if (!introActive) starGroup.scale.setScalar(starPulse * (1.0 - currentScatter * 0.15));
+    topperSprite.material.rotation = Math.sin(elapsed * 0.7) * 0.18;
+    topperFlare.material.rotation = elapsed * 0.25;
+    cp1.rotation.y = elapsed * 0.45;
+    cp2.rotation.y = elapsed * 0.45 + Math.PI / 3;
+    cp3.rotation.y = elapsed * 0.45 - Math.PI / 3;
+
+    // Camera smooth zoom
+    currentCamZ += (targetCamZ - currentCamZ) * Math.min(1, dt * 5.5);
+    currentCamY += (targetCamY - currentCamY) * Math.min(1, dt * 4.5);
+    camera.position.set(0, currentCamY, currentCamZ);
+    camera.lookAt(0, -0.18, 0);
+
+    // 7. Update 3D Polaroid Photo Ornaments
+    if (photoEntries.length > 0) {
+      const invTreeMat = new THREE.Matrix4().copy(treeGroup.matrixWorld).invert();
+      photoEntries.forEach(entry => {
+        entry.haloMat.color.copy(curColors.cMid);
+        if (focusedPhoto === entry) {
+          // Smoothly fly in front of camera
+          const targetWorld = new THREE.Vector3(0, currentCamY - 0.05, currentCamZ - 4.1);
+          targetWorld.applyMatrix4(invTreeMat);
+          entry.mesh.position.lerp(targetWorld, Math.min(1, dt * 7.5));
+          entry.mesh.scale.lerp(new THREE.Vector3(2.35, 2.35, 1), Math.min(1, dt * 7.5));
+          entry.mesh.lookAt(camera.position);
+        } else {
+          tmpVec.lerpVectors(entry.treePos, entry.galaxyPos, currentScatter);
+          tmpVec.y += Math.sin(elapsed * 1.4 + entry.phase) * 0.09;
+          entry.mesh.position.lerp(tmpVec, Math.min(1, dt * 5.5));
+          const targetS = (introActive && introTime < 5.8) ? 0.001 : (1.0 + currentScatter * 0.35);
+          entry.mesh.scale.lerp(new THREE.Vector3(targetS, targetS, 1), Math.min(1, dt * 5.0));
+          entry.mesh.lookAt(camera.position);
+        }
+      });
+    }
+
+    // 8. Animate Falling Snowflakes
+    const sp = snowGeo.attributes.position.array;
+    for (let i = 0; i < snowCount; i++) {
+      const ix = i * 3;
+      sp[ix] += (snowVel[ix] + Math.sin(elapsed * 0.65 + snowPhase[i]) * 0.22) * dt;
+      sp[ix + 1] += snowVel[ix + 1] * dt;
+      sp[ix + 2] += snowVel[ix + 2] * dt;
+      if (sp[ix + 1] < -6.5) {
+        sp[ix + 1] = 11.5;
+        sp[ix] = (Math.random() - 0.5) * 26;
+      }
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+    starField.rotation.y = elapsed * 0.012;
+
+    renderer.render(scene, camera);
+  }
+
+  animate();
+}
+</script>
+</body>
+</html>
