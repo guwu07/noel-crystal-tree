@@ -60,6 +60,88 @@
     background: radial-gradient(ellipse at 50% 48%, transparent 50%, rgba(4, 1, 8, 0.64) 100%);
   }
 
+  /* Magic Fingertip Stardust & Wishing-Star Fireworks Overlay */
+  #magic-trail-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  /* Subtle one-tap audio unlock nudge (only shown if browser blocks autoplay) */
+  .audio-unlock-pill {
+    position: fixed;
+    top: max(62px, calc(env(safe-area-inset-top) + 52px));
+    left: 50%;
+    transform: translateX(-50%) translateY(-6px);
+    z-index: 26;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(24, 7, 30, 0.78);
+    border: 1px solid rgba(255, 195, 232, 0.34);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    color: rgba(255, 240, 250, 0.94);
+    box-shadow: 0 0 18px rgba(255, 145, 206, 0.25);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.45s ease, transform 0.45s ease;
+    white-space: nowrap;
+  }
+  .audio-unlock-pill.show {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+    animation: breathePill 2.4s ease-in-out infinite;
+  }
+  @keyframes breathePill {
+    0%, 100% { box-shadow: 0 0 14px rgba(255, 145, 206, 0.22); }
+    50% { box-shadow: 0 0 24px rgba(255, 165, 220, 0.52); }
+  }
+
+  /* Wishing Star Oracle / Hidden Heart Secret Card */
+  .wish-oracle {
+    position: fixed;
+    left: 50%;
+    top: 22%;
+    transform: translateX(-50%) translateY(10px) scale(0.96);
+    z-index: 25;
+    max-width: min(360px, 86vw);
+    padding: 13px 22px;
+    border-radius: 18px;
+    background: rgba(24, 6, 32, 0.80);
+    border: 1px solid rgba(255, 198, 234, 0.36);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.52), 0 0 26px rgba(255, 145, 210, 0.26);
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .wish-oracle.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+  .wish-oracle-tag {
+    font-size: 10.5px;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    margin-bottom: 5px;
+  }
+  .wish-oracle-text {
+    font-family: "Noto Serif SC", "Songti SC", "PingFang SC", serif;
+    font-size: 14.5px;
+    line-height: 1.7;
+    color: rgba(255, 246, 252, 0.96);
+    text-shadow: 0 0 12px rgba(255, 155, 215, 0.45);
+  }
+
   /* Top-Left Live Code Director HUD */
   .code-hud {
     position: fixed;
@@ -536,6 +618,12 @@
 
 <div id="canvas-container"></div>
 <div class="cinema-vignette"></div>
+<canvas id="magic-trail-canvas"></canvas>
+<div class="audio-unlock-pill" id="audio-unlock-pill">♪ 轻触屏幕任意处开启八音盒配乐</div>
+<div class="wish-oracle" id="wish-oracle">
+  <div class="wish-oracle-tag" id="wish-oracle-tag">✨ 心愿已放飞至冬夜星空</div>
+  <div class="wish-oracle-text" id="wish-oracle-text"></div>
+</div>
 
 <!-- Loader -->
 <div class="loader-overlay" id="loader">
@@ -570,7 +658,7 @@
     <span id="scatter-label">碎晶</span>
   </button>
 
-  <button class="pill-btn" id="btn-music" title="播放水晶八音盒配乐">
+  <button class="pill-btn active" id="btn-music" title="开关水晶八音盒配乐">
     <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
     <span>音乐</span>
   </button>
@@ -660,6 +748,10 @@
     <div class="field-group">
       <label class="field-label">三行冬日诗句（支持换行）</label>
       <textarea class="field-input" id="input-msg" rows="3" maxlength="90" placeholder="愿你牵挂的人，这个冬天都好。&#10;替他们许愿的时候，&#10;记得给自己也留一个。"></textarea>
+    </div>
+    <div class="field-group">
+      <label class="field-label">藏在树顶爱心里的悄悄话彩蛋（选填，点亮爱心时浮现）</label>
+      <input class="field-input" id="input-secret" placeholder="例如：其实今年最幸运的事，是认识了你。" maxlength="48">
     </div>
     <div class="field-group">
       <label class="field-label">默认水晶主题</label>
@@ -805,9 +897,19 @@ const params = new URLSearchParams(location.search);
 let currentThemeKey = THEMES[params.get('theme')] ? params.get('theme') : 'rose';
 let customTo = (params.get('to') || '').trim().slice(0, 24);
 let customPoem = (params.get('msg') || '').trim().slice(0, 90) || DEFAULT_POEM;
+let customSecret = (params.get('secret') || '').trim().slice(0, 48);
+
+const WINTER_ORACLES = [
+  '你的愿望已被冬夜星空悄悄签收，祝你岁岁常欢愉。',
+  '愿你奔赴山海，始终被这个世界的温柔偏爱。',
+  '这一年所有的遗憾，都会是来年惊喜的温柔铺垫。',
+  '愿今晚落下的每一片雪，都替你带走所有疲惫与烦恼。',
+  '好消息正在穿越大雪奔向你，记得保持期待呀。',
+  '愿你心里牵挂的人与事，都在这个冬天如愿以偿。'
+];
 
 // ========================
-// 2. Toast & Crystal Music Box
+// 2. Toast & Upgraded Harp-Celesta Crystal Music Box (Default ON + Audio-Reactive)
 // ========================
 let toastTimer = null;
 function showToast(text, duration = 2600) {
@@ -818,72 +920,157 @@ function showToast(text, duration = 2600) {
   toastTimer = setTimeout(() => el.classList.remove('visible'), duration);
 }
 
+let audioBeatEnergy = 0; // Audio-reactive pulse driving heart glow & tree diamond sparkles!
+
 class CrystalMusicBox {
   constructor() {
-    this.ctx = null; this.playing = false; this.timer = null; this.step = 0;
-    this.master = null; this.delay = null;
+    this.ctx = null;
+    this.playing = false;
+    this.wantPlay = true; // Default ON!
+    this.unlocked = false;
+    this.timer = null;
+    this.step = 0;
+    this.master = null;
+    this.delay = null;
+    // [melodyMidi, beats, harpChordRoot]
     this.notes = [
-      [62, 0.75], [67, 0.75], [67, 0.38], [69, 0.38], [67, 0.38], [66, 0.38],
-      [64, 0.75], [64, 0.75], [64, 0.75],
-      [69, 0.75], [69, 0.38], [71, 0.38], [69, 0.38], [67, 0.38],
-      [66, 0.75], [62, 0.75], [62, 0.75],
-      [71, 0.75], [71, 0.38], [72, 0.38], [71, 0.38], [69, 0.38],
-      [67, 0.75], [64, 0.75], [62, 0.38], [62, 0.38],
-      [64, 0.75], [69, 0.75], [66, 0.75], [67, 1.5], [0, 0.5],
-      [67, 1.1], [69, 0.38], [67, 0.75], [64, 1.5],
-      [67, 1.1], [69, 0.38], [67, 0.75], [64, 1.5],
-      [74, 1.1], [74, 0.75], [71, 1.5],
-      [72, 1.1], [72, 0.75], [67, 1.6], [0, 0.7]
+      [62, 0.75, 55], [67, 0.75, 55], [67, 0.38, 0], [69, 0.38, 0], [67, 0.38, 0], [66, 0.38, 0],
+      [64, 0.75, 48], [64, 0.75, 52], [64, 0.75, 55],
+      [69, 0.75, 50], [69, 0.38, 0], [71, 0.38, 0], [69, 0.38, 0], [67, 0.38, 0],
+      [66, 0.75, 50], [62, 0.75, 54], [62, 0.75, 57],
+      [71, 0.75, 55], [71, 0.38, 0], [72, 0.38, 0], [71, 0.38, 0], [69, 0.38, 0],
+      [67, 0.75, 52], [64, 0.75, 48], [62, 0.38, 0], [62, 0.38, 0],
+      [64, 0.75, 48], [69, 0.75, 50], [66, 0.75, 54], [67, 1.5, 55], [0, 0.5, 0],
+      [67, 1.1, 55], [69, 0.38, 0], [67, 0.75, 59], [64, 1.5, 52],
+      [67, 1.1, 55], [69, 0.38, 0], [67, 0.75, 59], [64, 1.5, 52],
+      [74, 1.1, 50], [74, 0.75, 57], [71, 1.5, 59],
+      [72, 1.1, 48], [72, 0.75, 55], [67, 1.6, 55], [0, 0.7, 0]
     ];
   }
   ensureCtx() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
       this.ctx = new AC();
-      this.master = this.ctx.createGain(); this.master.gain.value = 0.24;
-      const delay = this.ctx.createDelay(1.0); delay.delayTime.value = 0.36;
-      const fb = this.ctx.createGain(); fb.gain.value = 0.38;
-      const filter = this.ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 3400;
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.26;
+      const delay = this.ctx.createDelay(1.0); delay.delayTime.value = 0.38;
+      const fb = this.ctx.createGain(); fb.gain.value = 0.42;
+      const filter = this.ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 3200;
       delay.connect(filter); filter.connect(fb); fb.connect(delay);
-      const wet = this.ctx.createGain(); wet.gain.value = 0.44;
-      delay.connect(wet); wet.connect(this.master); this.master.connect(this.ctx.destination);
+      const wet = this.ctx.createGain(); wet.gain.value = 0.48;
+      delay.connect(wet); wet.connect(this.master);
+      this.master.connect(this.ctx.destination);
       this.delay = delay;
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    return this.ctx;
   }
-  playTone(midi, vol = 0.45, dur = 1.9) {
-    if (!this.ctx || midi <= 0) return;
+  playTone(midi, vol = 0.42, dur = 2.0, isHarp = false) {
+    if (!this.ctx || this.ctx.state !== 'running' || midi <= 0) return;
     const now = this.ctx.currentTime;
     const freq = 440 * Math.pow(2, (midi - 69) / 12);
     const osc1 = this.ctx.createOscillator(), osc2 = this.ctx.createOscillator(), g = this.ctx.createGain();
     osc1.type = 'sine'; osc1.frequency.setValueAtTime(freq, now);
-    osc2.type = 'triangle'; osc2.frequency.setValueAtTime(freq * 2, now);
-    const g2 = this.ctx.createGain(); g2.gain.setValueAtTime(0.15, now); g2.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
-    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(vol, now + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-    osc1.connect(g); osc2.connect(g2); g2.connect(g); g.connect(this.master); g.connect(this.delay);
-    osc1.start(now); osc2.start(now); osc1.stop(now + dur + 0.05); osc2.stop(now + dur + 0.05);
+    osc2.type = isHarp ? 'sine' : 'triangle';
+    osc2.frequency.setValueAtTime(isHarp ? freq * 1.5 : freq * 2, now);
+    const g2 = this.ctx.createGain();
+    g2.gain.setValueAtTime(isHarp ? 0.08 : 0.14, now);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + (isHarp ? 0.025 : 0.010));
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    osc1.connect(g); osc2.connect(g2); g2.connect(g);
+    g.connect(this.master); g.connect(this.delay);
+    osc1.start(now); osc2.start(now);
+    osc1.stop(now + dur + 0.06); osc2.stop(now + dur + 0.06);
   }
   playChime() {
-    if (!this.playing) return;
-    this.ensureCtx();
-    [79, 83, 86, 91].forEach((m, i) => setTimeout(() => this.playTone(m, 0.20, 1.5), i * 65));
+    if (!this.playing || !this.ctx || this.ctx.state !== 'running') return;
+    audioBeatEnergy = Math.min(1.0, audioBeatEnergy + 0.65);
+    [79, 83, 86, 91].forEach((m, i) => setTimeout(() => this.playTone(m, 0.20, 1.6), i * 60));
+  }
+  playWishArpeggio() {
+    if (!this.playing || !this.ctx || this.ctx.state !== 'running') return;
+    audioBeatEnergy = 1.0;
+    [72, 76, 79, 83, 88, 91].forEach((m, i) => setTimeout(() => this.playTone(m, 0.24, 2.0), i * 55));
   }
   scheduleNext() {
     if (!this.playing) return;
-    const [midi, beats] = this.notes[this.step % this.notes.length];
-    this.step++;
-    if (midi > 0) {
-      this.playTone(midi + 12, 0.34, 2.2);
-      if (this.step % 3 === 1) this.playTone(midi - 12, 0.14, 2.6);
+    if (this.ctx && this.ctx.state === 'running') {
+      const [midi, beats, harpRoot] = this.notes[this.step % this.notes.length];
+      this.step++;
+      if (midi > 0) {
+        this.playTone(midi + 12, 0.32, 2.3, false);
+        audioBeatEnergy = Math.min(1.0, audioBeatEnergy + 0.45);
+      }
+      if (harpRoot > 0) {
+        this.playTone(harpRoot, 0.15, 2.8, true);
+        setTimeout(() => this.playTone(harpRoot + 7, 0.11, 2.4, true), 95);
+      }
+      this.timer = setTimeout(() => this.scheduleNext(), beats * 520);
+    } else {
+      this.timer = setTimeout(() => this.scheduleNext(), 240);
     }
-    this.timer = setTimeout(() => this.scheduleNext(), beats * 520);
+  }
+  async autoStart() {
+    this.wantPlay = true;
+    this.playing = true;
+    document.getElementById('btn-music').classList.add('active');
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    try { await ctx.resume(); } catch (_) {}
+    if (ctx.state === 'running') {
+      this.unlocked = true;
+      document.getElementById('audio-unlock-pill').classList.remove('show');
+      clearTimeout(this.timer);
+      this.scheduleNext();
+    } else {
+      // Browser blocked autoplay until first user gesture -> show gentle nudge & unlock on any tap!
+      document.getElementById('audio-unlock-pill').classList.add('show');
+      clearTimeout(this.timer);
+      this.scheduleNext();
+    }
+  }
+  async unlockOnGesture() {
+    if (!this.wantPlay || this.unlocked) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    try { await ctx.resume(); } catch (_) {}
+    if (ctx.state === 'running') {
+      this.unlocked = true;
+      document.getElementById('audio-unlock-pill').classList.remove('show');
+      if (!this.playing) { this.playing = true; this.scheduleNext(); }
+    }
   }
   toggle() {
-    if (this.playing) { this.playing = false; clearTimeout(this.timer); return false; }
-    this.ensureCtx(); this.playing = true; this.scheduleNext(); return true;
+    if (this.playing) {
+      this.playing = false;
+      this.wantPlay = false;
+      clearTimeout(this.timer);
+      document.getElementById('audio-unlock-pill').classList.remove('show');
+      return false;
+    }
+    this.wantPlay = true;
+    this.playing = true;
+    const ctx = this.ensureCtx();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    this.unlocked = true;
+    document.getElementById('audio-unlock-pill').classList.remove('show');
+    clearTimeout(this.timer);
+    this.scheduleNext();
+    return true;
   }
 }
 const musicBox = new CrystalMusicBox();
+
+// Global one-touch audio unlock hook so mobile Safari/Chrome starts music on the very first touch
+['pointerdown', 'touchstart', 'click', 'keydown'].forEach(ev => {
+  window.addEventListener(ev, () => musicBox.unlockOnGesture(), { passive: true });
+});
+document.getElementById('audio-unlock-pill').addEventListener('click', (e) => {
+  e.stopPropagation();
+  musicBox.unlockOnGesture();
+});
 
 const SCRIPT_STEPS = [
   { t: 0.0,  comment: '// 穿越星门',       ln: '01', code: 'const portal = crossGate(t);' },
@@ -1875,6 +2062,141 @@ function initApp() {
   applyTheme(currentThemeKey, false);
   document.getElementById('input-to').value = customTo;
   document.getElementById('input-msg').value = customPoem;
+  document.getElementById('input-secret').value = customSecret;
+
+  // ========================
+  // G2. Magic Fingertip Stardust Brush + Wishing-Star Sky Fireworks (2D FX Layer)
+  // ========================
+  const fxCanvas = document.getElementById('magic-trail-canvas');
+  const fxCtx = fxCanvas.getContext('2d');
+  let fxW = window.innerWidth, fxH = window.innerHeight;
+  function resizeFxCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    fxW = window.innerWidth; fxH = window.innerHeight;
+    fxCanvas.width = Math.round(fxW * dpr);
+    fxCanvas.height = Math.round(fxH * dpr);
+    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resizeFxCanvas();
+
+  const magicSparks = [];
+  const wishRockets = [];
+  let oracleTimer = null;
+  let oracleCount = 0;
+
+  function spawnTrailStardust(x, y, count = 3) {
+    const accent = THEMES[currentThemeKey].accent;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 0.4 + Math.random() * 1.4;
+      magicSparks.push({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y + (Math.random() - 0.5) * 6,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp + 0.35,
+        r: 1.2 + Math.random() * 2.4,
+        life: 1.0,
+        decay: 0.018 + Math.random() * 0.016,
+        color: Math.random() < 0.45 ? '#ffffff' : accent,
+        star: Math.random() < 0.35
+      });
+    }
+    if (magicSparks.length > 260) magicSparks.splice(0, magicSparks.length - 260);
+  }
+
+  function launchWishingStar(startX, startY) {
+    const targetX = fxW * (0.28 + Math.random() * 0.44);
+    const targetY = fxH * (0.14 + Math.random() * 0.14);
+    wishRockets.push({
+      x: startX, y: startY,
+      sx: startX, sy: startY,
+      tx: targetX, ty: targetY,
+      prog: 0
+    });
+
+    // Show hidden secret message (first click if customized) or warm winter oracle!
+    const oracleEl = document.getElementById('wish-oracle');
+    const tagEl = document.getElementById('wish-oracle-tag');
+    const txtEl = document.getElementById('wish-oracle-text');
+    const useSecret = customSecret && (oracleCount === 0 || oracleCount % 3 === 0);
+    tagEl.textContent = useSecret ? '💖 藏在树顶爱心里的悄悄话' : '✨ 心愿已放飞至冬夜星空';
+    txtEl.textContent = useSecret ? customSecret : WINTER_ORACLES[oracleCount % WINTER_ORACLES.length];
+    oracleCount++;
+    oracleEl.classList.add('show');
+    clearTimeout(oracleTimer);
+    oracleTimer = setTimeout(() => oracleEl.classList.remove('show'), 4600);
+  }
+
+  function burstWishFirework(x, y) {
+    const accent = THEMES[currentThemeKey].accent;
+    for (let i = 0; i < 68; i++) {
+      const a = (i / 68) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+      const sp = 1.4 + Math.random() * 4.4;
+      magicSparks.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        r: 1.5 + Math.random() * 2.8,
+        life: 1.0,
+        decay: 0.011 + Math.random() * 0.010,
+        color: i % 3 === 0 ? '#ffffff' : accent,
+        star: i % 4 === 0
+      });
+    }
+  }
+
+  function stepMagicFxCanvas() {
+    if (magicSparks.length === 0 && wishRockets.length === 0) {
+      fxCtx.clearRect(0, 0, fxW, fxH);
+      return;
+    }
+    fxCtx.clearRect(0, 0, fxW, fxH);
+    fxCtx.globalCompositeOperation = 'lighter';
+
+    for (let i = wishRockets.length - 1; i >= 0; i--) {
+      const r = wishRockets[i];
+      r.prog += 0.028;
+      const e = 1 - Math.pow(1 - Math.min(1, r.prog), 2);
+      const curveX = (r.sx + r.tx) * 0.5 + (r.tx > r.sx ? -40 : 40);
+      const curveY = Math.min(r.sy, r.ty) - 50;
+      const mt = 1 - e;
+      r.x = mt * mt * r.sx + 2 * mt * e * curveX + e * e * r.tx;
+      r.y = mt * mt * r.sy + 2 * mt * e * curveY + e * e * r.ty;
+      spawnTrailStardust(r.x, r.y, 2);
+
+      // Glowing wishing-star head
+      const g = fxCtx.createRadialGradient(r.x, r.y, 0, r.x, r.y, 14);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.4, THEMES[currentThemeKey].accent);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      fxCtx.fillStyle = g;
+      fxCtx.beginPath(); fxCtx.arc(r.x, r.y, 14, 0, Math.PI * 2); fxCtx.fill();
+
+      if (r.prog >= 1.0) {
+        burstWishFirework(r.x, r.y);
+        wishRockets.splice(i, 1);
+      }
+    }
+
+    for (let i = magicSparks.length - 1; i >= 0; i--) {
+      const s = magicSparks[i];
+      s.x += s.vx; s.y += s.vy;
+      s.vx *= 0.97; s.vy = s.vy * 0.97 + 0.035;
+      s.life -= s.decay;
+      if (s.life <= 0) { magicSparks.splice(i, 1); continue; }
+      fxCtx.globalAlpha = Math.max(0, s.life * 0.92);
+      fxCtx.fillStyle = s.color;
+      if (s.star) {
+        const len = s.r * 3.1 * s.life;
+        fxCtx.fillRect(s.x - len, s.y - 0.6, len * 2, 1.2);
+        fxCtx.fillRect(s.x - 0.6, s.y - len, 1.2, len * 2);
+      } else {
+        fxCtx.beginPath(); fxCtx.arc(s.x, s.y, s.r * s.life, 0, Math.PI * 2); fxCtx.fill();
+      }
+    }
+    fxCtx.globalAlpha = 1;
+    fxCtx.globalCompositeOperation = 'source-over';
+  }
 
   function syncWishAlignment() {
     const svgText = document.getElementById('wish-svg-text');
@@ -1908,13 +2230,13 @@ function initApp() {
     }
     if (focusedPhoto) { unfocusPhoto(); return; }
 
-    // Tap near tree-top heart -> trigger extra romantic heartbeat light ripple!
+    // Tap near tree-top heart -> launch Wishing Star + Sky Firework + Hidden Secret / Winter Oracle!
     const hw = new THREE.Vector3(); heartGroup.getWorldPosition(hw); hw.project(camera);
     const hx = (hw.x * 0.5 + 0.5) * window.innerWidth, hy = (-hw.y * 0.5 + 0.5) * window.innerHeight;
-    if (Math.hypot(cx - hx, cy - hy) < 70) {
+    if (Math.hypot(cx - hx, cy - hy) < 76) {
       manualHeartBurst = 1.0;
-      musicBox.playChime();
-      showToast('💖 树顶的心跳为你亮起');
+      musicBox.playWishArpeggio();
+      launchWishingStar(hx, hy);
     }
   }
 
@@ -1924,6 +2246,7 @@ function initApp() {
     if (!isDragging || e.pointerType === 'touch') return;
     const dx = e.clientX - lastPtrX, dy = e.clientY - lastPtrY; dragDist += Math.hypot(dx, dy);
     rotVelY = dx * 0.0046; rotY += dx * 0.0052; targetRotX = Math.max(-0.26, Math.min(0.40, targetRotX + dy * 0.0028));
+    spawnTrailStardust(e.clientX, e.clientY, 2);
     lastPtrX = e.clientX; lastPtrY = e.clientY;
   });
   window.addEventListener('pointerup', (e) => { if (!isDragging || e.pointerType === 'touch') return; isDragging = false; if (dragDist < 8) handleTap(e.clientX, e.clientY); });
@@ -1938,6 +2261,7 @@ function initApp() {
     if (e.touches.length === 1 && isDragging) {
       const dx = e.touches[0].clientX - lastPtrX, dy = e.touches[0].clientY - lastPtrY; dragDist += Math.hypot(dx, dy);
       if (!focusedPhoto) { rotVelY = dx * 0.0052; rotY += dx * 0.0062; targetRotX = Math.max(-0.26, Math.min(0.40, targetRotX + dy * 0.0032)); }
+      spawnTrailStardust(e.touches[0].clientX, e.touches[0].clientY, 2);
       lastPtrX = e.touches[0].clientX; lastPtrY = e.touches[0].clientY;
     } else if (e.touches.length === 2 && pinchStartDist > 0) {
       const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
@@ -1984,12 +2308,14 @@ function initApp() {
   document.getElementById('btn-copy-link').onclick = async () => {
     customTo = document.getElementById('input-to').value.trim().slice(0, 24);
     customPoem = document.getElementById('input-msg').value.trim().slice(0, 90) || DEFAULT_POEM;
+    customSecret = document.getElementById('input-secret').value.trim().slice(0, 48);
     const chosenTheme = document.getElementById('input-theme').value;
     applyTheme(chosenTheme, false);
     const url = new URL(location.href); url.search = '';
     if (chosenTheme !== 'rose') url.searchParams.set('theme', chosenTheme);
     if (customTo) url.searchParams.set('to', customTo);
     if (customPoem !== DEFAULT_POEM) url.searchParams.set('msg', customPoem);
+    if (customSecret) url.searchParams.set('secret', customSecret);
     const shareUrl = url.toString();
     try { window.history.replaceState({}, '', shareUrl); } catch (_) {}
     try { await navigator.clipboard.writeText(shareUrl); showToast('✅ 专属浪漫定制链接已复制，快发给好友吧！', 3400); }
@@ -2006,14 +2332,18 @@ function initApp() {
     renderer.setSize(window.innerWidth, window.innerHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const pr = renderer.getPixelRatio();
     dustUniforms.uPR.value = mistMat.uniforms.uPR.value = glintMat.uniforms.uPR.value = starMat.uniforms.uPR.value = snowMat.uniforms.uPR.value = emberMat.uniforms.uPR.value = rDustMat.uniforms.uPR.value = hDustMat.uniforms.uPR.value = pr;
-    baseCamZ = computeBaseCamZ(); targetCamZ = baseCamZ; syncWishAlignment();
+    baseCamZ = computeBaseCamZ(); targetCamZ = baseCamZ; syncWishAlignment(); resizeFxCanvas();
   });
 
   // ========================
   // H. Main 60fps Cinema Loop
   // ========================
   const clock = new THREE.Clock(), tmpPos = new THREE.Vector3();
-  setTimeout(() => { document.getElementById('loader').classList.add('done'); resetCinema(); }, 340);
+  setTimeout(() => {
+    document.getElementById('loader').classList.add('done');
+    resetCinema();
+    musicBox.autoStart(); // Music defaults ON!
+  }, 340);
 
   function animate() {
     requestAnimationFrame(animate);
@@ -2131,12 +2461,15 @@ function initApp() {
       shardMesh.instanceMatrix.needsUpdate = true;
     }
 
+    // Decay audio-reactive note energy smoothly
+    audioBeatEnergy = Math.max(0, audioBeatEnergy - dt * 1.9);
+
     // 4. Update Dust, Glints, Mist, Base Pool, Embers, Snow, Silk Ribbon & Heartbeat Crown
     dustUniforms.uForm.value = currentForm; dustUniforms.uScatter.value = currentScatter; dustUniforms.uCharge.value = currentCharge; dustUniforms.uDim.value = curTreeDim;
     const treeSolidVis = Math.max(0, currentForm * (1.0 - scSmooth * 1.25) * curTreeDim);
-    mistMat.uniforms.uOpacity.value = treeSolidVis;
-    glintMat.uniforms.uOp.value = treeSolidVis;
-    baseGlowMat.opacity = treeSolidVis * 0.44;
+    mistMat.uniforms.uOpacity.value = treeSolidVis * (1.0 + audioBeatEnergy * 0.25);
+    glintMat.uniforms.uOp.value = treeSolidVis * (0.92 + audioBeatEnergy * 0.45);
+    baseGlowMat.opacity = treeSolidVis * (0.44 + audioBeatEnergy * 0.14);
     emberMat.uniforms.uOp.value = Math.max(0, currentForm * curTreeDim);
     snowMat.uniforms.uOp.value = Math.min(1.0, Math.max(0, (currentForm - 0.15) * 1.3));
 
@@ -2146,14 +2479,14 @@ function initApp() {
     heartCore.mat.uniforms.uDraw.value = heartHalo.mat.uniforms.uDraw.value = hDustMat.uniforms.uDraw.value = heartDraw;
     heartCore.mat.uniforms.uFade.value = heartHalo.mat.uniforms.uFade.value = hDustMat.uniforms.uFade.value = silkVis;
 
-    // Lub-Dub Heartbeat + Expanding Heartbeat Halo Ripple!
+    // Lub-Dub Heartbeat + Audio-Reactive Pulse + Expanding Heartbeat Halo Ripple!
     manualHeartBurst = Math.max(0, manualHeartBurst - dt * 1.5);
     if (heartBeatActive && heartDraw > 0.1) {
       const beatCycle = (elapsed * 1.05) % 1.0;
       const lub = Math.exp(-Math.pow((beatCycle - 0.12) * 14.0, 2.0)) * 0.14;
       const dub = Math.exp(-Math.pow((beatCycle - 0.28) * 16.0, 2.0)) * 0.09;
-      heartGroup.scale.setScalar(1.0 + lub + dub + manualHeartBurst * 0.16);
-      heartAuraMat.opacity = (0.50 + (lub + dub) * 2.8 + manualHeartBurst * 0.5) * heartDraw * silkVis;
+      heartGroup.scale.setScalar(1.0 + lub + dub + audioBeatEnergy * 0.06 + manualHeartBurst * 0.18);
+      heartAuraMat.opacity = (0.50 + (lub + dub) * 2.8 + audioBeatEnergy * 0.28 + manualHeartBurst * 0.5) * heartDraw * silkVis;
 
       // Soft expanding pulse ring radiating out on every heartbeat
       const ripProg = Math.min(1.0, Math.max(0, (beatCycle - 0.10) / 0.72));
@@ -2220,6 +2553,7 @@ function initApp() {
     }
 
     starField.rotation.y = elapsed * 0.012;
+    stepMagicFxCanvas();
     renderer.render(scene, camera);
   }
 
