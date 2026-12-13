@@ -3081,7 +3081,7 @@ function initApp() {
 
   async function requestFrontCamera() {
     const tries = [
-      { video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } }, audio: false },
+      { video: { facingMode: { ideal: 'user' }, width: { ideal: 480 }, height: { ideal: 360 } }, audio: false },
       { video: { facingMode: 'user' }, audio: false },
       { video: true, audio: false }
     ];
@@ -3094,8 +3094,31 @@ function initApp() {
         if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError')) throw e;
       }
     }
+    // Final fallback: enumerate explicit videoinput deviceIds
+    if (navigator.mediaDevices.enumerateDevices) {
+      try {
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        for (const d of devs) {
+          if (d.kind === 'videoinput' && d.deviceId) {
+            try {
+              return await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: d.deviceId } }, audio: false });
+            } catch (e2) {
+              lastErr = e2;
+            }
+          }
+        }
+      } catch (_) {}
+    }
     throw lastErr || new Error('CAMERA_FAILED');
   }
+
+  // Release camera automatically when switching tabs or leaving page so Windows webcam never stays locked
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && gestureEnabled) stopGestures();
+  });
+  window.addEventListener('pagehide', () => {
+    if (gestureEnabled) stopGestures();
+  });
 
   async function startGestures() {
     const panel = document.getElementById('gesture-panel');
@@ -3107,13 +3130,13 @@ function initApp() {
     const gCanvas = document.getElementById('gesture-canvas');
     const gCtx = gCanvas.getContext('2d');
 
-    const isWeChat = /MicroMessenger/i.test(navigator.userAgent);
+    const isInApp = /M(icro)?Messenger/i.test(navigator.userAgent);
     if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
       showToast('摄像头需要 HTTPS 链接，请使用线上 HTTPS 网址打开', 4200);
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast(isWeChat ? '微信内置浏览器限制摄像头，请点右上角「···」用系统浏览器/Safari打开' : '当前浏览器不支持摄像头，请直接触控或点「星海」体验', 4800);
+      showToast(isInApp ? '内置浏览器可能限制摄像头，请点右上角菜单选择系统浏览器/Safari打开' : '当前浏览器不支持摄像头，请直接触控或点「星海」体验', 4800);
       return;
     }
 
@@ -3130,24 +3153,31 @@ function initApp() {
 
     try {
       gestureStream = await requestFrontCamera();
-      videoEl.srcObject = gestureStream;
-      await new Promise((resolve) => {
-        if (videoEl.readyState >= 1) return resolve();
-        videoEl.onloadedmetadata = () => resolve();
-        setTimeout(resolve, 1800);
-      });
-      await videoEl.play();
     } catch (camErr) {
       stopGestures();
-      const denied = camErr && (camErr.name === 'NotAllowedError' || camErr.name === 'PermissionDeniedError');
-      if (isWeChat) {
-        showToast('微信内若无法调起摄像头，请点右上角「···」选择在浏览器/Safari打开', 5000);
-      } else if (denied) {
-        showToast('未获得摄像头权限，请在浏览器地址栏允许相机后重试', 4500);
+      const errName = (camErr && camErr.name) ? camErr.name : 'Error';
+      if (isInApp) {
+        showToast('若内置浏览器无法调起摄像头，请点右上角菜单在系统浏览器/Safari中打开', 5000);
+      } else if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        showToast('未获得摄像头权限，请点击地址栏左侧图标允许相机后重试', 4800);
+      } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+        showToast('摄像头正被其他网页或软件占用，请关闭之前打开的旧标签页后再试', 5500);
+      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        showToast('未检测到可用摄像头（请确认摄像头未被硬件开关关闭或改用手机打开）', 5000);
       } else {
-        showToast('摄像头启动失败（可能被其他应用占用），可直接触控体验', 4200);
+        showToast(`摄像头启动失败 (${errName})，请关闭其他占用摄像头的标签页重试`, 5000);
       }
       return;
+    }
+
+    // Bind stream safely (decoupled from getUserMedia so transient play() races never kill the stream)
+    videoEl.muted = true;
+    videoEl.autoplay = true;
+    videoEl.playsInline = true;
+    videoEl.srcObject = gestureStream;
+    try { await videoEl.play(); } catch (_) {
+      await new Promise(r => setTimeout(r, 300));
+      try { await videoEl.play(); } catch (__) {}
     }
 
     // Camera is live! Now load MediaPipe Hands from China-fast mirror; fallback to Optical Flow on any timeout/failure
